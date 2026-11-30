@@ -35,6 +35,14 @@ The existing `orch-review.py` uses these same mechanisms for its subprocesses.
 Native host dispatch remains outside this admission boundary. Review, ownership
 and delivery rules stay obligations of the coordinator; WIP numbers are recorded only.
 
+## Lanes
+
+A lane is a background Claude Code session (`claude --bg`, named `lane-<id>`),
+not a subagent: it owns one ticket in its own worktree and ends at its pull
+request. The lead session, named `lead`, starts and lands lanes with
+`scripts/orch-lane.sh`. The lead's page is `skills/lanes/SKILL.md`; the lane's
+is `skills/lanes/references/lane.md`; the design is `docs/specs/lanes.md`.
+
 <!-- ORCH:LAWS:START -->
 ## The cadence
 

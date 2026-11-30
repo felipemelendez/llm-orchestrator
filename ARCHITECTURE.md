@@ -53,6 +53,8 @@ When multiple tasks are truly independent (no shared files, no order dependency)
 
 When tasks are dependent or touch shared files — or the writers cannot be isolated — the controller falls back to sequential dispatch, with a review after each sensitive or Full task (safe by construction: one writer on the tree at a time). A single plan can mix both — independent tasks go in an isolated-worktree parallel group; dependent ones become sequential. The controller routes automatically.
 
+**Lanes (longer work than one session holds).** For a project with many tickets, `skills/lanes` runs each ticket as a background Claude Code session (`claude --bg`) in its own worktree, made by the same materialize engine under the constant owner id `lanes`. One lead session, named `lead`, adds tasks, starts lanes, reads each lane's card (its pull request body), lands one at a time, and runs `orch-lane.sh done`. `scripts/orch-lane.sh` keeps a ledger of one small file per task outside Git, so a fresh lead resumes with `orch-lane.sh status` and no handoff document. Design: `docs/specs/lanes.md`.
+
 ### Layer 5 — Autonomous blocker recovery
 
 When a subagent returns `Status: BLOCKED`, the controller reads the `Need:` line and routes through a 5-branch recovery tree **before** interrupting you:

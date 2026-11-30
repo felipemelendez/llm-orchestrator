@@ -65,6 +65,10 @@ Out of the box the plugin stays quiet and adds these things:
 
 Every hook and switch: [Settings](./docs/install.md#settings).
 
+## Lanes (optional, for many tickets)
+
+To work through many tickets at once, name one session `lead` (`claude --name lead`) and ask it to use the lanes skill. It starts each ticket as its own background session in its own worktree, reads the pull request each one opens, and lands them one at a time. If the lead session ends, a new one named `lead` picks up from `orch-lane.sh status`. Details: [docs/specs/lanes.md](./docs/specs/lanes.md).
+
 ## The cadence (optional, per project)
 
 The cadence is a set of project rules that matches the amount of checking to the risk of a change. You turn it on per project with `/llm-orchestrator:cadence-init`; projects that do not are unaffected.
