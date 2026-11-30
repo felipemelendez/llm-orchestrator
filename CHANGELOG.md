@@ -26,6 +26,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   shared-checkout file-ownership rule, and the memory-write lock
   (`scripts/lib/orch-lock.sh`). The check that an implementer sets no
   `maxTurns` went with the lock it protected.
+- **Upgrading.** A plugin install needs nothing. A `--copy` install whose
+  hooks were wired by hand should delete the entries for
+  `orch-research-gate.sh`, `orch-researcher-validator.sh` and
+  `orch-worktree-reaper.sh` from its own `.claude/settings.json`; left in,
+  they only print a missing-script notice. An old
+  `~/.llm-orchestrator/research/briefs-index/` folder is no longer read or
+  written and can be deleted; `research/cache/` stays. The starter settings
+  no longer pre-approve the lock's `perl mkdir` command.
 
 ## [0.21.0] - 2026-11-30 — agents keep going, reviews stay real, lanes
 
