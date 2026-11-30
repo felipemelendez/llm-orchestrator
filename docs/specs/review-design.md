@@ -379,9 +379,9 @@ python3 scripts/lib/orch-review.py findings <run-dir>
   `settled` lands like `READY-WITH-FIXES`, and a review whose surviving
   findings are all mild is the last one: they are fixed or recorded with a
   reason in one commit, the checks run, the diff is read, the dispositions are
-  recorded, and the change lands with no further review, unless a fix turned
-  out to change behaviour; every statement of "no further review" in the
-  skills and the rulebook template carries that exception by pointer.
+  recorded, and the change lands with no further review: mild findings never
+  start another round, and a mild fix that would change behaviour is recorded
+  `ignored`, naming the issue that carries it (`references/realistic-findings.md`).
 - **R23. Reproduce to block.** A fifth disposition, `follow-up`, carries
   `reference`: the pull request, issue or plan task that will carry the
   finding. `record` accepts it only for a finding that was not reproduced,
@@ -400,8 +400,15 @@ python3 scripts/lib/orch-review.py findings <run-dir>
   `READY-WITH-FIXES`. The verdict itself does not change: `review.json` still
   says `NOT-READY` and keeps the finding's status; the record says where it
   went. A follow-up never lets a branch land over a reproduced defect; how
-  long the fix rounds run is decided by progress, not by a count
+  long the fix rounds run is decided by progress, up to two failed rounds
   (`skills/finishing-a-branch/references/landing-rules.md`, rule 6).
+  A sixth disposition, `dropped`, with a `reason`, is accepted for a serious
+  or catastrophic finding that was not reproduced (no repro, or one that
+  passed on the unpatched copy; a `not_runnable` finding counts) and names no
+  realistic trigger; a catastrophic or unranked one needs the person. It
+  needs no reference, because it causes no fix, ticket
+  or round (`skills/requesting-code-review/references/realistic-findings.md`,
+  2026-11-30).
   Decided on 2026-10-13 after a project whose reviews returned about twenty
   findings a round, many serious and unreproduced, blocked every landing for
   four days (`docs/specs/landing-discipline.md`).

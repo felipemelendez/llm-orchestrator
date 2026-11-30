@@ -33,6 +33,8 @@ must never get wrong.>
 **Harm ranking.** Reviewers grade every finding into one of these three classes.
 A catastrophic or serious finding must be fixed before the work is called done;
 mild findings are fixed when convenient.
+A serious or catastrophic rank needs a reproduction or a realistic trigger
+(the `requesting-code-review` skill's `references/realistic-findings.md`).
 
 - Catastrophic: <the worst things this project can do to a user, plus: a claim
   that checks passed when they did not.>
@@ -92,7 +94,9 @@ two reviewers are optional unless stated here.>
   loop). A finding is ranked by its consequence under the harm ranking above,
   as the prover ranks it, never by the reviewer's label; a serious or
   catastrophic one is fixed and its fix re-reviewed, and a review that returns
-  only mild findings is the last one unless a fix changed behaviour. A decision reviewed and ruled twice is
+  only mild findings is the last one. Which findings cost a round, and the
+  two-failed-rounds stop, are the `requesting-code-review` skill's
+  `references/realistic-findings.md`. A decision reviewed and ruled twice is
   written into the spec's `## Settled` section with the reason it stands; a
   later finding against it needs a new argument against that reason, or it is
   recorded as settled (never a reproduced, catastrophic or unranked one).
@@ -115,7 +119,7 @@ two reviewers are optional unless stated here.>
   `references/landing-rules.md`).
 - **Landing:** when a branch's review is READY (or READY-WITH-FIXES with its
   mild findings handled and recorded, or NOT-READY with every blocking finding
-  recorded refuted, settled or follow-up; none of these needs another review unless a mild fix changed behaviour) and its checks
+  recorded refuted, settled, follow-up or dropped; none of these needs another review) and its checks
   are green, the coordinator lands it in that session, never holding it for a sibling: it pushes the branch (never force-pushed, history never rewritten)
   and opens one pull request per ticket, with a short body in plain words that
   a person who was not there can follow, in this shape: Summary / Decisions /

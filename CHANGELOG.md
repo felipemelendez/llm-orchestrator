@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+- **Reviews stop raising made-up edge cases.** A serious or catastrophic
+  finding now needs a reproduction that was run, or a realistic trigger: who
+  does what, in normal use of the product, to hit it. Without either it is
+  recorded `dropped` (a new `orch-review.py record` disposition) and causes no
+  fix, ticket or round. Every reviewer, prover and refuter prompt carries the
+  rule, from `skills/requesting-code-review/references/realistic-findings.md`.
+- **Review loops end.** Mild findings never start another round, a re-review
+  looks only at the fix to a serious or catastrophic finding, and after two
+  rounds that still fail on the same change the writer takes a named
+  prior-art approach (or the reviewer's simpler alternative) instead of a
+  third patch, or the change is reported blocked.
 - **Agents keep going instead of stopping to ask.** One rule, in
   `using-orchestrator`: an approval covers the whole task, a breakage found on
   the way is fixed without asking, a READY change lands the same session, and

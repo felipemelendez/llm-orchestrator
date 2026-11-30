@@ -31,7 +31,7 @@ is no pull request yet.
 
 2. **A READY verdict is a landing event.** READY, READY-WITH-FIXES with its mild
    findings handled, or NOT-READY with every blocking finding recorded
-   `refuted`, `settled` or `follow-up`: land it now, in this session, through
+   `refuted`, `settled`, `follow-up` or `dropped`: land it now, in this session, through
    `finishing-a-branch` (option 1, or a local merge when the person picks
    it). Landing means as far as you can take it: mark the pull request ready
    (`gh pr ready <n>`, unless the person wants it kept a draft) and, when
@@ -48,8 +48,9 @@ is no pull request yet.
    allowed are the mild-finding fixes and a pushed merge of `origin/<base>` with
    green checks; a merge that needed conflict resolution gets one scoped Standard
    review of the resolution diff. Anything else is new work, which goes to a
-   follow-up pull request, and a READY head is never reviewed again unless
-   a fix changed behaviour.
+   follow-up pull request, and a READY head is never reviewed again: mild
+   findings never start another round (`requesting-code-review`'s
+   `references/realistic-findings.md`).
 
 3. **Build on `<main>`, or on the open branch the work depends on.** When a
    ticket needs code still on another open branch, branch from it and point
@@ -108,19 +109,21 @@ is no pull request yet.
    is landed by rule 4's test: make sure it points at `<main>`, fetch and merge
    `origin/<main>` in, run the checks, and finish it if its verdict still stands.
 
-6. **The review loop ends on evidence, not on a count.** Each landing starts
+6. **The review loop ends on evidence, and within two failed rounds.** Each landing starts
    with one whole-branch review against the merge base with `<base>`
    (`--base origin/<base>`), after `origin/<base>` has been merged in, never on a scoped
    diff of the last fix. Then rounds: in each, one implementer fixes every
    open finding (one fix wave with the whole list, never one fixer per
    finding), and one scoped re-review checks the fix diff (`--base` at the
    head the previous review saw).
+   - Which findings cost a round, and the two-failed-rounds stop, are
+     `requesting-code-review`'s `references/realistic-findings.md`.
    - A round made progress when its review found at least one new reproduced
      finding, or a blocking finding was fixed and its failing check now
-     passes. Rounds continue while they make progress.
+     passes. Rounds continue while they make progress, up to the bound below.
    - A round with no new reproduced finding and no new green check is a
      stall. Stop there and adjudicate: one written disposition per open
-     finding (`fixed`, `refuted`, `settled`, `follow-up`, or `ignored` by the
+     finding (`fixed`, `refuted`, `settled`, `follow-up`, `dropped`, or `ignored` by the
      person), then land or split. Never run the same review again hoping for
      a different answer.
    - A small fix gets a Standard re-review, not a Full one. A fix is small
@@ -142,12 +145,8 @@ is no pull request yet.
    - A reproduced finding is always fixed, never deferred, unless the person
      says otherwise. A branch never lands over a known reproduced defect,
      whatever the round.
-   - After two rounds in a row whose re-review found new reproduced defects
-     in the fix itself, stop patching: the fixes are the problem. One
-     read-only diagnosis owner (`orch-debugger`, which never edits) finds why
-     before any third fix wave, and the history goes to the person. Repairs
-     and tests stay with one assigned implementer. The debugger's limit of
-     three hypotheses is a separate rule.
+   - After two rounds that still fail on the same change, no third patch
+     (`references/realistic-findings.md` in `requesting-code-review`).
    - A finding the re-review raises on untouched code is recorded, not fixed
      in another round, unless it is reproduced and blocking; then it is fixed
      like any other.
@@ -156,9 +155,11 @@ is no pull request yet.
      landing review.
 
 7. **Reproduce to block.** A serious finding that was not reproduced (its
-   repro passed on the unpatched copy, or it had none) is recorded
-   `follow-up` with the reference of the pull request, issue or plan task
-   that will carry it, and the branch lands. A security, privacy or
+   repro passed on the unpatched copy, or it had none) and has a realistic
+   trigger is recorded `follow-up` with the reference of the pull request, issue or plan task
+   that will carry it, and the branch lands; one with no realistic trigger
+   is recorded `dropped` (`requesting-code-review`'s
+   `references/realistic-findings.md`). A security, privacy or
    data-integrity finding is deferred only when the person says so
    (`"person_approved": true`); not reproducing it does not disprove it. A
    reproduced finding showed the bug: it is fixed. Catastrophic and unranked

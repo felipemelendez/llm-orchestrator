@@ -274,6 +274,25 @@ def follow_up_refused(found):
     return None
 
 
+def dropped_refused(found):
+    """Why a finding may not be recorded `dropped`, or None (references/realistic-findings.md). `dropped` is
+    for a serious or catastrophic finding with no repro, or one whose repro ran and passed on the unpatched
+    copy, whatever its status: a `not_runnable` finding with a valid quote is `verified` without any run. A
+    repro that failed showed the failure; one that never ran or was cut off proved nothing."""
+    if found.get("status") == "mild":
+        return "dropped is for a serious or catastrophic finding; a mild one is fixed or recorded ignored"
+    if found.get("reproduced"):
+        return "a reproduced finding is never dropped: it showed a wrong result"
+    first = (found.get("receipts") or {}).get("1")
+    if not first:
+        return None
+    if not first.get("ran") or first.get("exit_code") is None:
+        return "dropped needs a check that ran: the repro never ran or did not finish on the unpatched copy"
+    if first.get("exit_code") != 0:
+        return "a finding whose repro failed on the unpatched copy is never dropped: the failure showed; fix it"
+    return None
+
+
 SENSITIVE = re.compile(r"security|privacy|data[-_ ]integrity", re.I)
 
 
@@ -637,6 +656,7 @@ class Review:
             changed = [item["file"] for item in state["files"]]
             instruction = REVIEW_INSTRUCTION.format(spec=copy / SPEC_IN_COPY)
             instruction += "\n\n" + (REFERENCES / "design-simplicity.md").read_text().strip()
+            instruction += "\n\n" + (REFERENCES / "realistic-findings.md").read_text().strip()
             if state["security"]:
                 instruction += "\n\n" + (REFERENCES / "security-lens.md").read_text()
             (directory / "instruction.txt").write_text(instruction)
@@ -677,6 +697,7 @@ class Review:
         return "\n".join([
             "Brief: prover", "", (REFERENCES / "prover.md").read_text(),
             (REFERENCES / "design-simplicity.md").read_text().strip(), "",
+            (REFERENCES / "realistic-findings.md").read_text().strip(), "",
             "## The specification", "", preflight["spec"], "",
             "## Harm ranking", "", preflight["harm_ranking"], "",
             "## Test command", "",
@@ -900,6 +921,7 @@ class Review:
         return "\n".join([
             "Brief: refuter", "", (REFERENCES / "refuter.md").read_text(),
             (REFERENCES / "design-simplicity.md").read_text().strip(), "",
+            (REFERENCES / "realistic-findings.md").read_text().strip(), "",
             "## The specification", "", preflight["spec"], "",
             "## Harm ranking", "", preflight["harm_ranking"], "",
             "## The findings, with the prover's results and the receipts of each fix experiment", "",
@@ -3018,6 +3040,16 @@ follow-up  {"disposition": "follow-up",
            or any finding of a review run with the security lens) also needs
            "person_approved": true.
 
+dropped    {"disposition": "dropped",
+            "reason": "<why it has neither a reproduction nor a realistic trigger>"}
+           For a serious or catastrophic finding that did not reproduce (no
+           repro, or one that passed on the unpatched copy; a not_runnable
+           finding counts) and names no realistic trigger: who
+           does what, in normal use of this product, to hit it
+           (references/realistic-findings.md). It causes no fix, ticket or
+           round. A catastrophic or unranked finding, and a security, privacy
+           or data-integrity one, also needs "person_approved": true.
+
 ignored    {"disposition": "ignored", "reason": "<why>"}
            A blocking finding (status verified, unverified, promoted,
            unresolved or unjudged) also needs "person_approved": true.
@@ -3026,7 +3058,7 @@ Never refuted, settled or follow-up, whatever the entry says:
   - a reproduced finding (it showed a wrong result): record it fixed, or
     ignored with person_approved: true once the person decides;
   - a catastrophic or unranked finding: the person decides it, recorded as
-    fixed or ignored with person_approved: true.
+    fixed, ignored or dropped with person_approved: true.
 
 "person_approved": true records that the person said so in this session;
 an agent never sets it on its own judgment.
@@ -3099,13 +3131,26 @@ def command_record(args):
                     and entry.get("person_approved") is not True:
                 own.append("a security, privacy or data-integrity finding is deferred only when the person said so "
                            "(person_approved: true)")
+        elif kind == "dropped":
+            why = dropped_refused(found)
+            if why:
+                own.append(why)
+            elif kept_from_the_person(found) and entry.get("person_approved") is not True:
+                own.append("a catastrophic or unranked finding is dropped only when the person said so "
+                           "(person_approved: true)")
+            if not (isinstance(entry.get("reason"), str) and entry["reason"].strip()):
+                own.append("dropped needs the reason it has no reproduction and no realistic trigger "
+                           "(\"reason\": \"<why>\")")
+            if not why and deferred_only_by_the_person(review, found) and entry.get("person_approved") is not True:
+                own.append("a security, privacy or data-integrity finding is dropped only when the person said so "
+                           "(person_approved: true)")
         elif kind == "ignored":
             if not (isinstance(entry.get("reason"), str) and entry["reason"].strip()):
                 own.append("ignored needs a reason (\"reason\": \"<why>\")")
             if found["status"] in BLOCKING and entry.get("person_approved") is not True:
                 own.append("a blocking finding is ignored only when the person said so (person_approved: true)")
         else:
-            own.append("the disposition must be fixed, refuted, settled, follow-up or ignored")
+            own.append("the disposition must be fixed, refuted, settled, follow-up, dropped or ignored")
         problems += [f"{found['id']}: {item}" for item in own]
     if problems:
         return fail("; ".join(problems) + RULES_POINTER)

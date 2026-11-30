@@ -26,9 +26,8 @@ blocking.
   wave and one scoped re-review continue while each finds new reproduced
   defects or turns a failing check green. A round with neither is a stall:
   every open finding gets a disposition and the branch lands or is split.
-  No branch lands over a reproduced defect. After two rounds whose fixes each
-  brought new reproduced defects, a read-only `orch-debugger` diagnosis comes
-  before any third fix.
+  No branch lands over a reproduced defect. After two failed rounds:
+  `skills/requesting-code-review/references/realistic-findings.md`.
 - A serious finding the prover could not reproduce lands as a recorded
   follow-up, never as a blocker; reproduced, catastrophic and unranked findings
   block as before.
@@ -72,7 +71,7 @@ passed. A repro that failed on the unpatched copy showed the bug and is
 refused; a repro that never ran (sandbox or runner failure) proved nothing and
 is refused too. The R21/R22 guard applies (reproduced, catastrophic or
 unranked findings are never follow-ups). A NOT-READY review whose every
-blocking finding is recorded `refuted`, `settled` or `follow-up` lands like
+blocking finding is recorded `refuted`, `settled`, `follow-up` or `dropped` lands like
 READY-WITH-FIXES. The outcome log records the disposition like the others.
 
 **Dispatch.** Before dispatching a ticket, the controller runs the
@@ -103,9 +102,8 @@ split. The owner ruled the count wrong: on this project's own release 0.16.0
 the re-review found 13 new reproduced findings, three of them catastrophic,
 and the count would have shipped them. The loop now ends on evidence. A round
 that finds and fixes reproduced defects continues; a round with no new
-reproduced finding and no new green check stalls and is adjudicated; two
-rounds in a row whose fixes break something new send the branch to a
-read-only diagnosis before any third fix. What the count got right stays: a
+reproduced finding and no new green check stalls and is adjudicated; after two
+failed rounds there is no third patch (`skills/requesting-code-review/references/realistic-findings.md`). What the count got right stays: a
 worry nobody reproduced never extends the loop, and the same review is never
 rerun hoping for a different answer.
 

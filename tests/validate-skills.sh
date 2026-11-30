@@ -162,7 +162,8 @@ while IFS= read -r dir; do
     # worktree and hand the guarded delete to the person, stop on a fork or
     # abandoned dependency).
     # 2026-11-30: +32 (1570 to 1602): a supplied option first, then authorized landing skips the menu.
-    finishing-a-branch)            limit=1602  ;;
+    # 2026-11-30: +1 (1602 to 1603): `dropped` joins the resolved dispositions.
+    finishing-a-branch)            limit=1603  ;;
     # 2026-10-11: +35, +35 and +40 for the design-simplicity check every review
     # asks (Felipe): the question, the finding kind and how a design finding is
     # handled are facts the three skills now carry, not narration.
@@ -173,12 +174,15 @@ while IFS= read -r dir; do
     # 2026-10-16: +55 (875 to 930) for the landing review's base: the branch the PR points
     # at, retargeted first when landed, else the plan's open dependency, so a
     # stacked ticket is not reviewed for its parent's work.
-    requesting-code-review)        limit=930   ;;
+    # 2026-11-30: +60 (930 to 990) for the realistic-findings pointer and the
+    # `dropped` disposition: reviews stop on made-up edge cases and end (Felipe).
+    requesting-code-review)        limit=990   ;;
     # 2026-10-12: +213 for the rank-by-consequence rule, the mild-only
     # landing and the `settled` disposition (R22) (Felipe).
     # 2026-10-13: +63 for the `follow-up` disposition (R23) and the three-run cap.
     # 2026-11-30: +16 (935 to 951): an unclear finding defers only what depends on it.
-    receiving-code-review)         limit=951   ;;
+    # 2026-11-30: +10 (951 to 961) for the `dropped` disposition (Felipe).
+    receiving-code-review)         limit=961   ;;
     # 2026-10-13: +17 for the pointer to the landing rules.
     cadence)                       limit=557   ;;
     *)                              limit=500  ;;
