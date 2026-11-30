@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-30 — agents keep going, reviews stay real, lanes
+
 - **Lanes: one lead session, one background session per ticket.** The new
   `lanes` skill and `scripts/orch-lane.sh` (`add`, `start`, `status`, `fix`,
   `done`) start each ticket as a `claude --bg` session in its own worktree,
