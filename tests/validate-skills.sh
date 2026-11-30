@@ -131,7 +131,9 @@ while IFS= read -r dir; do
     dispatching-subagents)         limit=2202  ;;
     # 2026-10-13: +25 for the landing rules in the eager core and the routing table.
     # 2026-11-30: +196 (1560 to 1756): the "Proceed by default" rule in the eager core — when to stop, how to ask, how to wait.
-    using-orchestrator)            limit=1756  ;;
+    # 2026-11-30: +40 (1756 to 1796): the routing row for `lanes` and its neighbours, so the choice between
+    # answering here, parallel agents in one branch, and lanes is made without being asked.
+    using-orchestrator)            limit=1796  ;;
     # 2026-10-16: +6 (1389 to 1395): a question for the user is a needs-person PR comment, not a pause.
     dispatching-parallel-agents)   limit=1395  ;;
     test-driven-development)       limit=1247  ;;
@@ -190,7 +192,9 @@ while IFS= read -r dir; do
     # 2026-11-30: +21 (660 to 681): `status` first on every lane message, so a retired lead sees it is retired.
     # 2026-11-30: +100 (681 to 781): a lane restarts itself at its limit, the lead's settings restart a
     # stalled lead, `lead-off`, and how the owner opens a restarted lead (Felipe).
-    lanes)                         limit=781   ;;
+    # 2026-11-30: +61 (781 to 842): no start line; the lead is whoever starts using lanes, when a
+    # fresh session takes over, and the bypass-mode note (Felipe: "I just want to be able to start Claude").
+    lanes)                         limit=842   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then

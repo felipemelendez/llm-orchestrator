@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Lanes: no start line.** Open plain `claude` in the project. The lead is
+  whichever session starts using lanes: with no lead recorded, the first
+  `orch-lane.sh add` or `start` records the caller's session id
+  (`CLAUDE_CODE_SESSION_ID`) and the name `claude agents --json` lists it
+  under, as `takeover` does. Lanes send their hand-in to that recorded name,
+  which `lead-stalled --from-lane` now prints as `lead: <name> (session <id>)`;
+  nothing assumes a session named `lead`. `orch-lane.sh lead-settings` is
+  removed, and the notifications say to open `claude` and say to carry on.
+- **Lanes: the stalled-lead hook ships in the plugin.** `hooks/hooks.json`
+  has a `StopFailure` entry that runs `orch-lane.sh lead-stalled --plugin`. In
+  a lane, outside Git, in a project with no lanes ledger, with no open task,
+  or in any session but the recorded lead, it exits 0 with no output and
+  calls neither `claude` nor `gh`. `templates/lead-settings.json` remains for
+  the background replacement lead only; the plugin hook skips that session
+  (`ORCH_LEAD`), so one failure is never handled twice.
+- **Lanes are chosen without being asked.** The lanes skill description and
+  the routing table in `using-orchestrator` say when: a question or one change
+  is done in the session; 3+ independent small tasks inside one branch and
+  pull request go to `dispatching-parallel-agents`; separate tickets that each
+  land as their own pull request run as lanes.
+
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
 - **Lanes: a lane at its usage limit is marked and restarted.** Lane settings

@@ -82,20 +82,26 @@ Proven by one live run (Claude Code 2.1.332, 2026-11-30, slice 1):
 | Role | Writes code | Merges | Talks to owner | Lifetime |
 |---|---|---|---|---|
 | Owner | no | decides | | |
-| Lead (one per project, fixed name `lead`) | never | the only one | the only one | hours; a successor takes the same name |
+| Lead (one per project; any name, recorded in the ledger) | never | the only one | the only one | hours; a successor is recorded in its place |
 | Lane | only in its own worktree | never | never (asks the lead) | one ticket or short chain; ends at hand-in |
 | Subagents inside a lane | in the lane's worktree | never | never | one job |
 
 Rules, each with what makes it true:
 
-1. One lead. The lead is the session named `lead` (`claude --name lead --settings "$(orch-lane.sh lead-settings)"`: auto mode and inbound `accept`, the same mode as
-   the lanes so their messages are not held) whose session id the ledger records. A new lead looks in
-   `claude agents --json --all` for another session named `lead` and runs `orch-lane.sh takeover`, which writes its
-   id (`CLAUDE_CODE_SESSION_ID`, or the id given) to the ledger's `lead` file. `status` begins with the recorded
+1. One lead. The lead is whichever session starts using lanes (owner, 2026-11-30: "I just want to be able to
+   start Claude"): there is no start command, no settings file and no fixed name. With no lead recorded, the
+   first `add` or `start` records the caller exactly as `orch-lane.sh takeover` does: its id
+   (`CLAUDE_CODE_SESSION_ID`, or the id given) and the name its row in `claude agents --json --all` carries (a
+   plain session has a default one, the folder name plus two characters) go to the ledger's `lead` file. A lane
+   (`ORCH_LANE` set) is never recorded. Lanes address the lead by that recorded name. With `crossSessionInbound`
+   unset, a lead in default, acceptEdits or auto mode receives the messages of lanes (auto) with no setting; a
+   lead in bypass mode would hold them. A later session takes over with `takeover` when the owner asks it to
+   carry on or the recorded lead is no longer running. `status` begins with the recorded
    lead, and tells a session with a different id that it is not the lead and does nothing with lane messages;
    `start`, `fix`, `restart` and `done` refuse that session outright, and the lead runs `status` first on every
    lane message. The recorded id is matched as a prefix, so the short id works. The
-   kickoff names the `lead` file, and a lane that sees two sessions named `lead` sends to the recorded one. Nothing
+   kickoff names the `lead` file and the lead's name then; at hand-in the lane takes the name again from
+   `lead-stalled --from-lane`, and if two sessions carry it sends to the one with the recorded id. Nothing
    stops the retired session itself. Fault: Phoebe's retired leads kept
    waking on the next lead's lane messages for 15 hours. Not yet built: session-start showing
    the ledger to every session and telling only `lead` to act on it. Earlier fault: two lead sessions doing each other's work ("Why the fuck did you end
@@ -191,7 +197,7 @@ Follows: Gastown `gt sling` (hand a task to a fresh worker; "if it's on your hoo
 ### Kickoff (the whole prompt)
 
 ```
-You are lane <id> of <project>. The lead is the session named "lead"; <ledger>/lead records which one.
+You are lane <id> of <project>. The lead is the session recorded in <ledger>/lead, named "<name>" now. It can be replaced: take its name from the `lead:` line you get when you hand in, never from memory.
 Task: <title>. Ticket: <path>. Branch: <branch>. Worktree: <path>.
 Read <plugin>/skills/lanes/references/lane.md, then begin. Nothing else is required reading.
 ```
@@ -284,11 +290,15 @@ restarted or resumed, and when either could not be.
 **A stalled lead** (built; owner, 2026-11-30: "make sure that the lead is restarted if it ever stalls"). No
 daemon and no polling; two triggers, both ending in `orch-lane.sh lead-stalled`:
 
-1. The lead's own `StopFailure` hook, with no matcher, from `templates/lead-settings.json`. The lead is started
-   with `claude --name lead --settings "$(orch-lane.sh lead-settings)"`; `lead-settings` writes the filled file
-   (auto mode, `crossSessionInbound: accept`, the hook, `ORCH_HOME` and
-   `ORCH_LANE_ENV` in `env`) to the ledger and prints its path. The hook reads `session_id` and `error` from its
-   input and detaches. A session that is not the recorded lead changes nothing. On `rate_limit` it starts a new
+1. The plugin's `StopFailure` hook, with no matcher, in `hooks/hooks.json`: `orch-lane.sh lead-stalled
+   --plugin`. It runs in every session of every project, so before anything else it exits 0, silently and
+   without calling `claude` or `gh`, when `ORCH_LANE` is set (a lane keeps its own limit hook), outside Git,
+   when the project has no ledger `lead` file (none is created), when `lead-off` is set, when the hook's
+   `session_id` is not the recorded lead's, or when no task is open. Only then does it read `error` and detach.
+   A background replacement lead cannot be shown to load plugin hooks, so it keeps the same hook in
+   `templates/lead-settings.json` (auto mode, `crossSessionInbound: accept`, `ORCH_HOME`, `ORCH_LANE_ENV` and
+   `ORCH_LEAD=1` in `env`); with `ORCH_LEAD` set the plugin's copy exits, so one failure is handled once whether
+   or not that session loads the plugin. On `rate_limit` it starts a new
    lead on the next account the script offers (asked as `lead`, with the lead's `tried`); with none, it only
    notifies, and the lead continues by itself when its limit resets: it keeps the default
    `autoContinueAtUsageLimit`, which with one account is the only recovery (a lead replaced meanwhile is refused). On any other error it stops the lead's process and runs `claude --resume <session> --bg "<carry on>"`
@@ -297,12 +307,12 @@ daemon and no polling; two triggers, both ending in `orch-lane.sh lead-stalled`:
    ten minutes, or a resume that did not continue it, starts a new lead on the same account.
 2. A lane handing in runs `lead-stalled --from-lane <id>` before its message. If the recorded lead is listed by
    its account's `claude agents --json --all` with a `pid`, or as `working` or `blocked`, nothing happens (a
-   listing that cannot be read counts as alive). Otherwise a new lead is started on the lead's own account and
-   `lead: <session id>` is printed.
+   listing that cannot be read counts as alive). Otherwise a new lead is started on the lead's own account.
+   Either way it prints `lead: <name> (session <id>)`, and the lane sends its message to that name.
 
 A new lead is `claude --bg --name lead --settings <lead settings> "<prompt>"` from the project root; the prompt
 says to use the lanes skill, run `takeover`, then `status`, and carry on landing and starting lanes. The script
-records it as the lead at once (with `config_dir` and `tried`; the new lead's own `takeover` leaves that record
+records it as the lead at once (with the name `lead`, `config_dir` and `tried`; the new lead's own `takeover` leaves that record
 as it is). It is started by the same `launch` as a lane, so it gets every line the account script printed and
 the same fallback when no id is printed. The script then stops the earlier lead if it is still
 listed. One `mkdir` in the ledger (`lead-restart.claim`, dropped after ten minutes if left behind) lets one
@@ -372,9 +382,10 @@ to the project (`REPORT-to-Felipe.md` section 3: claude and mythos were one logi
 |---|---|---|
 | `skills/lanes/SKILL.md` | built: the lead's page (the five rules, the loop: takeover, status, start, read cards, fix, restart, land, done) | 83 lines |
 | `skills/lanes/references/lane.md` | built: the lane's only required reading | 66 lines |
-| `scripts/orch-lane.sh` | built: `add`, `start`, `status`, `fix`, `restart`, `done` (`--dropped`), `takeover`, `lead-settings`, `lead-off`, and for hooks and lanes `at-limit` and `lead-stalled` | ~690 lines, bash 3.2 |
+| `scripts/orch-lane.sh` | built: `add`, `start`, `status`, `fix`, `restart`, `done` (`--dropped`), `takeover`, `lead-off`, and for hooks and lanes `at-limit` and `lead-stalled` | ~690 lines, bash 3.2 |
 | `templates/lane-settings.json` | built: permission mode, deny rules, inbound accept, no auto-continue at a limit, limit hook, env | 29 lines |
-| `templates/lead-settings.json` | built: auto mode, inbound accept, the hook that restarts a stalled lead | 15 lines |
+| `templates/lead-settings.json` | built: for the background replacement lead only: auto mode, inbound accept, the hook that restarts it | 15 lines |
+| `hooks/hooks.json` | built: `StopFailure` runs `orch-lane.sh lead-stalled --plugin`, which acts only for the recorded lead | +11 lines |
 | `<project>/.llm-orchestrator/lane-settings.json` | the project's own, optional: merged over the template | |
 | `scripts/hooks/session-start.sh` | not yet: print `status` when a ledger exists; act-on-it line only for `lead` | +15 lines |
 | `tests/test-orch-lane.sh` | built | ~330 lines |
@@ -404,9 +415,9 @@ numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKT
 2. `orch-lane.sh start T1` makes worktree `orch/lanes/T1`, a background session `lane-T1` in `auto` mode with
    `ORCH_LANE=T1` visible in its Bash, and task `running`; `claude agents --json --all` shows it `working`.
 3. In a lane, `gh pr merge 1` is refused by permission rules.
-4. The lane opens a draft PR at its first commit, ends with the card as PR body, and its message wakes `lead`.
+4. The lane opens a draft PR at its first commit, ends with the card as PR body, and its message wakes the lead.
 5. `orch-lane.sh fix T1 "<words>"` resumes the same session id and the lane acts on the words.
-6. A second session not named `lead` sees the ledger at start and starts nothing.
+6. A second session that is not the recorded lead is refused by `start` and starts nothing.
 7. A successor `lead` session, given only "continue", runs `status`, names every running lane, unread card and
    ready task, re-subscribes to idle notices, and can `done` a lane the earlier lead started.
 8. Stopping a lane shows it as died in `status`; three non-limit failures set `escalated` with an `owner.md` entry
@@ -423,7 +434,7 @@ numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKT
   `templates/lane-settings.json`, `skills/lanes/SKILL.md`, `skills/lanes/references/lane.md`,
   `tests/test-orch-lane.sh`. Starts with criterion 1. Removes tmux, the lease, the wait loop and handoff files.
 - **Slice 2 (built):** the limit hook and `at-limit`; `restart`, by hand and from the hook; `ORCH_LANE_ENV`;
-  `takeover` and the recorded lead; lead restart (`lead-settings`, `lead-stalled`, `lead-off`); owner
+  `takeover` and the recorded lead; lead restart (`lead-stalled`, `lead-off`; since then the plugin hook and the lead recorded by name replaced `lead-settings`); owner
   notifications; project lane settings; the 1,200-character card.
 - **Slice 3:** the session-start line and its `lead`-only wording; escalation at the third non-limit failure.
 - **Slice 4:** one live limit and one live lead failure, to confirm what slice 2 assumes (Risks, below); then Phoebe adopts it for one evening's tickets; compare merges/day and lead minutes with
@@ -446,7 +457,7 @@ numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKT
   hook's detached child survives `claude stop` of its session; (3) cross-session messages between different
   account folders. Also unseen: `claude stop` then `claude --resume <id> --bg` continuing an interactive lead.
 - A retired lead is told and refused, not stopped. If one keeps acting, the owner stops it: `claude stop <id>`.
-- A lane's message goes to the name `lead`. A lane on one account may list only a retired lead when its successor
+- A lane's message goes to the lead's recorded name. A lane on one account may list only a retired lead when its successor
   runs on another account; whether a message crosses account folders at all is not yet checked. Its card is on
   the pull request either way, but a `BLOCKED, no PR` question would be lost. Open: slice 4's live run decides.
 - `auto` mode lets a lane run commands without prompts inside its worktree; the deny rules keep merge and push to
@@ -469,5 +480,5 @@ signals in `skills/cadence/SKILL.md` line 31. Full means: this spec reviewed, tw
 findings resolved, independent verification against the acceptance list.
 
 Protected files touched: none (`AGENTS.md` only outside its `ORCH:LAWS` section). Hub touched:
-`scripts/hooks/session-start.sh` (every session runs it; its tests must pass). `hooks/hooks.json` is no longer
-touched.
+`scripts/hooks/session-start.sh` (every session runs it; its tests must pass). `hooks/hooks.json` gains one
+`StopFailure` entry (every session runs it; `tests/test-hook-latency.sh` times its no-ledger path).

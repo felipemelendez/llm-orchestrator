@@ -41,13 +41,16 @@ in, and the `result:` line tells the lead whether to land it.
 
 Then make sure there is a lead to tell. Run
 `bash <plugin>/scripts/orch-lane.sh lead-stalled --from-lane <id>`, where
-`<plugin>` is the folder three levels above this page. It does nothing when
-the lead is running; if the lead is gone it starts a new one and prints
-`lead: <session id>`.
+`<plugin>` is the folder three levels above this page. It prints
+`lead: <name> (session <id>)`: the lead now, or a new one it started because
+the recorded lead was gone. If it prints nothing, no lead is recorded: the
+card on your pull request is the hand-in, and you end here.
 
-Then send one message to the session named `lead` with `SendMessage`. If more
-than one session named `lead` is listed, send only to the one whose session id
-is in the `lead` file your kickoff named; the other is retired.
+Then send one message with `SendMessage` to the session of that name. Take the
+name from that line every time, never from memory: the lead is whichever
+session started the lanes, under whatever name Claude Code gave it, and it can
+be replaced. If more than one session of that name is listed, send only to the
+one with that session id.
 
 ```
 lane <id>: PR #<n>, <result>
@@ -62,7 +65,7 @@ and message the lead again.
 
 If you need a decision before you have changed anything, there is no pull
 request to carry a card. Run the same `lead-stalled --from-lane <id>` line as
-in Finish, then send the lead one message instead:
+in Finish, then send the lead it names one message instead:
 `lane <id>: BLOCKED, no PR. <one complete question: what, why, the options,
 your recommendation>`, at most 1,200 characters, and end. The lead answers
 with new instructions.

@@ -156,6 +156,13 @@ check_latency "subagent-stop.sh"            "$TRANSCRIPT_EVENT"
 check_latency "orch-verify-gate.sh"         "$TRANSCRIPT_EVENT"
 ORCH_RETRY_CAP=1 check_latency "orch-retry-cap.sh" "$TRANSCRIPT_EVENT"
 check_latency "orch-stop.sh"                "$TRANSCRIPT_EVENT"
+# The lanes StopFailure hook runs in every session. Timed on the path nearly
+# all of them take: no lanes ledger for this project, so it exits at once.
+LANE_EVENT="$TMP/stop-failure.json"; printf '{"session_id":"latency","hook_event_name":"StopFailure","error":"server_error"}' > "$LANE_EVENT"
+LANE_RUN="$TMP/lane-run.sh"; printf 'exec bash "%s" lead-stalled --plugin\n' "${ROOT}/scripts/orch-lane.sh" > "$LANE_RUN"
+ms=$(time_hook "$LANE_RUN" "$LANE_EVENT")
+if (( ms < BUDGET_MS )); then ok "orch-lane.sh lead-stalled with no ledger: ${ms}ms (< ${BUDGET_MS}ms)"
+else fail "orch-lane.sh lead-stalled with no ledger: ${ms}ms" "exceeds ${BUDGET_MS}ms budget"; fi
 # The Codex twins: a Stop payload naming the same transcript (the check reads
 # it and finds no PASS label), and a PreToolUse Bash payload on a project with
 # no cadence.json (the adapter's inert path, which every other project takes).

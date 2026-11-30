@@ -39,11 +39,13 @@ and delivery rules stay obligations of the coordinator; WIP numbers are recorded
 
 A lane is a background Claude Code session (`claude --bg`, named `lane-<id>`),
 not a subagent: it owns one ticket in its own worktree and ends at its pull
-request. The lead session, named `lead` and recorded in the ledger by
-`orch-lane.sh takeover`, starts and lands lanes with `scripts/orch-lane.sh`.
-Hooks in the lane and lead settings (`templates/lane-settings.json`,
-`templates/lead-settings.json`) restart a lane at its usage limit and a lead
-that stalls. The lead's page is `skills/lanes/SKILL.md`; the lane's
+request. The lead is whichever session starts using lanes, under any name:
+its first `orch-lane.sh add` or `start` records its session id and name in
+the ledger, and it starts and lands lanes with `scripts/orch-lane.sh`. A hook
+in the lane settings (`templates/lane-settings.json`) restarts a lane at its
+usage limit; the plugin's `StopFailure` hook in `hooks/hooks.json` restarts a
+lead that stalls (`templates/lead-settings.json` is for the background
+replacement only). The lead's page is `skills/lanes/SKILL.md`; the lane's
 is `skills/lanes/references/lane.md`; the design is `docs/specs/lanes.md`.
 
 <!-- ORCH:LAWS:START -->
