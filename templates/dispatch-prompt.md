@@ -36,6 +36,7 @@ ends and the pasted file begins.
 - Do not invent new dependencies.
 - Reviewers ask: Is this the simplest correct version? (`skills/requesting-code-review/references/design-simplicity.md`.)
 - Follow the project's Concise Agent Protocol.
+- Wait without polling: for a build, check run, lock or another process, use one blocking command (`gh pr checks <n> --watch`, `gh run watch <id>`, or one bounded `until <done>; do sleep 30; done` loop; `wait <pid>` only inside the command that started the child), never a turn per check.
 
 ## Verify
 - Command: `<cmd>`

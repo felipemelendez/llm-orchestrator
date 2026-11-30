@@ -52,4 +52,4 @@ Next:
 
 Constraints:
 - Do not edit `package.json`, lockfiles, CI configs, or anything outside the scaffold list.
-- If the project is a monorepo (multiple package.json), ask which package to scaffold for.
+- If the project is a monorepo (multiple package.json), use the package the request or the current directory names; ask only if neither does.
