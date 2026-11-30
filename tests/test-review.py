@@ -2404,9 +2404,32 @@ class ReviewTests(unittest.TestCase):
         self.assertIsNone(MOD.dropped_refused(found))
         failed = dict(found, status="unverified", receipts={"1": {"ran": True, "exit_code": 1}})
         self.assertIn("failed on the unpatched copy", MOD.dropped_refused(failed))
+        never_ran = dict(found, status="unverified", receipts={"1": {"ran": False, "exit_code": None}})
+        self.assertIn("dropped needs a check that ran", MOD.dropped_refused(never_ran))
+        timed_out = dict(found, status="unverified",
+                         receipts={"1": {"ran": True, "exit_code": None, "timed_out": True}})
+        self.assertIn("dropped needs a check that ran", MOD.dropped_refused(timed_out))
+        passed = dict(found, status="unverified", receipts={"1": {"ran": True, "exit_code": 0}})
+        self.assertIsNone(MOD.dropped_refused(passed))
         catastrophic = dict(found, rank="catastrophic", prover_rank="catastrophic")
         self.assertIsNone(MOD.dropped_refused(catastrophic))
         self.assertTrue(MOD.kept_from_the_person(catastrophic))
+
+    def test_dropped_on_a_security_finding_needs_the_person(self):
+        (self.project / "auth.py").write_text("password = input()\n")
+        self.reviewer("claude", code_finding())
+        self.prove({"code-review-1": proof(repro={"command": "true", "patch": FIX})})
+        review = self.review()
+        self.assertTrue(review["security"])
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "no user meets it"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped}))
+        result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code-review-1: a security, privacy or data-integrity finding is dropped only when the person "
+                      "said so", result.stderr)
+        dispositions.write_text(json.dumps({"code-review-1": dict(dropped, person_approved=True)}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
 
     def test_dropped_on_a_catastrophic_finding_needs_the_person(self):
         self.reviewer("claude", code_finding())

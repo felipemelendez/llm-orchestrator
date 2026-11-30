@@ -155,9 +155,11 @@ is no pull request yet.
      landing review.
 
 7. **Reproduce to block.** A serious finding that was not reproduced (its
-   repro passed on the unpatched copy, or it had none) is recorded
-   `follow-up` with the reference of the pull request, issue or plan task
-   that will carry it, and the branch lands. A security, privacy or
+   repro passed on the unpatched copy, or it had none) and has a realistic
+   trigger is recorded `follow-up` with the reference of the pull request, issue or plan task
+   that will carry it, and the branch lands; one with no realistic trigger
+   is recorded `dropped` (`requesting-code-review`'s
+   `references/realistic-findings.md`). A security, privacy or
    data-integrity finding is deferred only when the person says so
    (`"person_approved": true`); not reproducing it does not disprove it. A
    reproduced finding showed the bug: it is fixed. Catastrophic and unranked

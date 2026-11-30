@@ -380,8 +380,8 @@ python3 scripts/lib/orch-review.py findings <run-dir>
   findings are all mild is the last one: they are fixed or recorded with a
   reason in one commit, the checks run, the diff is read, the dispositions are
   recorded, and the change lands with no further review: mild findings never
-  start another round, and a mild fix that would change behaviour is filed as
-  a follow-up instead (`references/realistic-findings.md`).
+  start another round, and a mild fix that would change behaviour is recorded
+  `ignored`, naming the issue that carries it (`references/realistic-findings.md`).
 - **R23. Reproduce to block.** A fifth disposition, `follow-up`, carries
   `reference`: the pull request, issue or plan task that will carry the
   finding. `record` accepts it only for a finding that was not reproduced,

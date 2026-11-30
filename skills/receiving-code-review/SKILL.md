@@ -57,7 +57,7 @@ re-reviewed, a serious finding's small fix by Standard review (landing rule
 recorded with a reason, and a review that returned only mild findings
 (`READY-WITH-FIXES`) is the last one: handle them in one commit, run the
 checks, read the diff, record each disposition, land. Mild findings never
-start another round (see `dropped` below). "Mild" is a judgment about
+start another round; they are fixed or recorded `ignored`. "Mild" is a judgment about
 impact, not a label for work you'd rather avoid.
 
 A finding that reopens a decision the spec lists under `## Settled` with no

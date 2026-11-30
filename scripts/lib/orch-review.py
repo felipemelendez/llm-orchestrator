@@ -276,15 +276,19 @@ def follow_up_refused(found):
 
 def dropped_refused(found):
     """Why a finding may not be recorded `dropped`, or None (references/realistic-findings.md). `dropped` is
-    for a serious or catastrophic finding with neither a reproduction nor a realistic trigger, whatever its
-    status: a `not_runnable` finding with a valid quote is `verified` without any run. A repro that ran and
-    failed showed the failure, so it is never dropped. A catastrophic or unranked one needs the person."""
+    for a serious or catastrophic finding with no repro, or one whose repro ran and passed on the unpatched
+    copy, whatever its status: a `not_runnable` finding with a valid quote is `verified` without any run. A
+    repro that failed showed the failure; one that never ran or was cut off proved nothing."""
     if found.get("status") == "mild":
         return "dropped is for a serious or catastrophic finding; a mild one is fixed or recorded ignored"
     if found.get("reproduced"):
         return "a reproduced finding is never dropped: it showed a wrong result"
-    first = (found.get("receipts") or {}).get("1") or {}
-    if first.get("ran") and first.get("exit_code") not in (None, 0):
+    first = (found.get("receipts") or {}).get("1")
+    if not first:
+        return None
+    if not first.get("ran") or first.get("exit_code") is None:
+        return "dropped needs a check that ran: the repro never ran or did not finish on the unpatched copy"
+    if first.get("exit_code") != 0:
         return "a finding whose repro failed on the unpatched copy is never dropped: the failure showed; fix it"
     return None
 
@@ -3054,7 +3058,7 @@ Never refuted, settled or follow-up, whatever the entry says:
   - a reproduced finding (it showed a wrong result): record it fixed, or
     ignored with person_approved: true once the person decides;
   - a catastrophic or unranked finding: the person decides it, recorded as
-    fixed or ignored with person_approved: true.
+    fixed, ignored or dropped with person_approved: true.
 
 "person_approved": true records that the person said so in this session;
 an agent never sets it on its own judgment.

@@ -9,7 +9,8 @@ A finding ranked serious or catastrophic carries one of two things:
 
 A serious or catastrophic finding with neither is recorded `dropped`, with
 the reason, and never causes a fix, a ticket or another round. An agent may
-drop a serious finding on its own; a catastrophic or unranked one is dropped
+drop a serious finding on its own, except a security, privacy or
+data-integrity one, which needs the person; a catastrophic or unranked one is dropped
 only when the person says so (`"person_approved": true`), asked in full: the
 finding in plain words, why it has no reproduction or realistic trigger, what
 stays blocked until they answer, and the recommendation (usually: drop it). It is not
