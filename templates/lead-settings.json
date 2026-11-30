@@ -3,7 +3,6 @@
     "defaultMode": "auto"
   },
   "crossSessionInbound": "accept",
-  "autoContinueAtUsageLimit": false,
   "hooks": {
     "StopFailure": [
       {

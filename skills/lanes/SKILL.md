@@ -78,7 +78,7 @@ Messages between sessions in different permission modes can be held, so the
 lead's settings put it in the lanes' auto mode, accepting their messages:
 
 ```
-claude --name lead --settings "$(scripts/orch-lane.sh lead-settings)"
+claude --name lead --settings "$(<plugin>/scripts/orch-lane.sh lead-settings)"
 ```
 
 Those settings also restart a stalled lead. At its usage limit, a new lead

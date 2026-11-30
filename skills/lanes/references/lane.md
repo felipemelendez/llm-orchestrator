@@ -61,7 +61,8 @@ and message the lead again.
 ## Blocked before your first commit
 
 If you need a decision before you have changed anything, there is no pull
-request to carry a card. Send the lead one message instead:
+request to carry a card. Run the same `lead-stalled --from-lane <id>` line as
+in Finish, then send the lead one message instead:
 `lane <id>: BLOCKED, no PR. <one complete question: what, why, the options,
 your recommendation>`, at most 1,200 characters, and end. The lead answers
 with new instructions.
