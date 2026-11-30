@@ -130,7 +130,8 @@ while IFS= read -r dir; do
   case "$name" in
     dispatching-subagents)         limit=2202  ;;
     # 2026-10-13: +25 for the landing rules in the eager core and the routing table.
-    using-orchestrator)            limit=1560  ;;
+    # 2026-11-30: +260 (1560 to 1820): the one canonical "Proceed by default" rule — when to stop, how to ask, how to wait.
+    using-orchestrator)            limit=1820  ;;
     # 2026-10-16: +6 (1389 to 1395): a question for the user is a needs-person PR comment, not a pause.
     dispatching-parallel-agents)   limit=1395  ;;
     test-driven-development)       limit=1247  ;;

@@ -36,7 +36,7 @@ Recommendation:
 - A, because <one line>
 ```
 
-Wait for the user's choice before writing the spec. The choice is theirs.
+Wait for the user's choice before writing the spec. The choice is theirs. When the request, the code, the rulings or prior art already settle it, take the recommendation, say so, and write the spec.
 
 ## The spec
 

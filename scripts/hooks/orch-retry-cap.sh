@@ -141,7 +141,7 @@ PYEOF
 )
   [[ -n "${RESULT}" ]] || exit 0
   RUN_LEN="${RESULT%%	*}"; TOOL_NAME="${RESULT#*	}"
-  report "orch-retry-cap: this subagent executed the SAME ${TOOL_NAME} action ${RUN_LEN} times in a row — step repetition, not progress. Controller: do not re-dispatch the identical prompt; change the approach (add the missing context, decompose the task, or escalate per the BLOCKED recovery tree)."
+  report "orch-retry-cap: this subagent executed the SAME ${TOOL_NAME} action ${RUN_LEN} times in a row — step repetition, not progress. Controller: do not re-dispatch the identical prompt; change the approach (add the missing context, decompose the task, or escalate per the BLOCKED recovery tree). If it was waiting on a build, check run, lock or process, have it wait in one blocking command (gh pr checks --watch, gh run watch, wait <pid>, or one until-sleep loop with a timeout) instead of one check per turn."
 fi
 
 # --- Stop: whole-reply repetition by the controller (stateful) --------------

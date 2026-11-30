@@ -25,7 +25,7 @@ Then hypothesise one at a time: "if X, then Y", the smallest observation that di
 
 ## Fix
 
-Only after the cause is found: write a failing test that captures the bug and watch it fail (`test-driven-development`), make the smallest change that turns it green — at the source, not the symptom — and run the full suite. If the reported line and the fixed line differ, say so: that difference is the finding.
+Only after the cause is found: write a failing test that captures the bug and watch it fail (`test-driven-development`), make the smallest change that turns it green — at the source, not the symptom — and re-run the checks that cover what changed (the full suite only for a hub change or a release). If the reported line and the fixed line differ, say so: that difference is the finding.
 
 Report investigation with `Found:` (error, origin, last touch, hypothesis) and the fix with `Changed:` plus a `Why:` line naming the root cause versus where it surfaced, and `Verify:` showing the failing run before and the passing run after.
 
