@@ -14,7 +14,7 @@ Two fixed trigger points, never every turn:
 - **Trigger A — pre-spec:** `brainstorming` runs it on the user's raw task text, before clarifying questions.
 - **Trigger B — pre-plan:** `writing-plans` runs it on the spec's `## Approach`, before any plan file is written.
 
-Not for arbitrary user messages, `/llm-orchestrator:debug`, `/llm-orchestrator:verify`, `/llm-orchestrator:finish`, or non-design conversation. The hook layer doesn't enforce these points — `orch-research-gate.sh` is content-addressed and fires wherever a prompt matches the shared signal patterns — so the two-point discipline is held by this skill and its callers; the classifier itself only judges the text it is handed.
+Not for arbitrary user messages, `/llm-orchestrator:debug`, `/llm-orchestrator:verify`, `/llm-orchestrator:finish`, or non-design conversation. No hook enforces these points: the two-point discipline is held by this skill and its callers; the classifier itself only judges the text it is handed.
 
 ## Signals
 

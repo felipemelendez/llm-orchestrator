@@ -121,4 +121,4 @@ For each library where docs were fetched fresh (not from cache):
 
 - `<library-slug>.md` → `~/.llm-orchestrator/research/cache/<project-hash>/`
 
-(Future gates will read these. 30-day TTL by default; override by editing `cache_ttl_days:` in the cache file's frontmatter.)
+(The next researcher run reads these. 30-day TTL by default; override by editing `cache_ttl_days:` in the cache file's frontmatter.)

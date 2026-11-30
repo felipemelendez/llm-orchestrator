@@ -37,7 +37,7 @@ Build N envelopes (`templates/dispatch-prompt.md`), each stating explicitly: rea
    SID="$(bash "$MAT" --sid)"                      # reads the persisted session id
    bash "$MAT" "$SID" <slug1> <slug2> <slug3>
    ```
-   It prints one `<slug>\t<path>\t<branch>` line per worktree. Non-zero exit → it found a conflict (duplicate slug, existing path/branch, already-claimed slug) and created nothing — do not dispatch. Write each slug under its unticked plan heading (`Worktree: <slug>`); after `/clear`, an unticked task with a `Worktree:` line was already dispatched, so check that worktree (or the ownership registry) before re-dispatching it. The implementer self-defends: atomic `.orch-active` mutex on entry, `BLOCKED` if handed neither a worktree nor a shared-checkout declaration.
+   It prints one `<slug>\t<path>\t<branch>` line per worktree. Non-zero exit → it found a conflict (duplicate slug, existing path/branch, already-claimed slug) and created nothing — do not dispatch. Write each slug under its unticked plan heading (`Worktree: <slug>`); after `/clear`, an unticked task with a `Worktree:` line was already dispatched, so check that worktree (or the ownership registry) before re-dispatching it. The implementer fails closed: `BLOCKED` if handed neither a worktree nor a shared-checkout declaration.
 3. **Build N envelopes** (`templates/implementer-prompt.md`), each pinned to its printed worktree path, each self-contained, each carrying its task's `Path:` line.
 4. **Send in parallel, one message. Wait for all N returns** before any follow-up.
 5. **Triage each Status:** `DONE`/`DONE_WITH_CONCERNS` → record concerns and leave the checkbox unticked until the branch lands (step 7). `BLOCKED` → the recovery tree in `dispatching-subagents` (missing context resumes the same agent via `SendMessage` by agentId — its partial context survives; sibling-wait, decomposition, and model escalation re-dispatch fresh). `NEEDS_CONTEXT` → answer the `Ask:` via `SendMessage`; the resume returns in the background — don't spawn a duplicate while waiting. `PARTIAL` → record `Progress:`, resume with unblocking guidance, or re-dispatch fresh with `Progress:`/`Remaining:` pasted if the transcript shows a retry storm.
@@ -52,12 +52,12 @@ Build N envelopes (`templates/dispatch-prompt.md`), each stating explicitly: rea
 
 ## Shared-checkout writers (declared)
 
-Only when the project rules out worktrees. The partition replaces the mutex, and nothing mechanical enforces it — the guard blocks destructive git but not `add`/`commit` or `Edit` — so every requirement here is load-bearing, not ceremony:
+Only when the project rules out worktrees. The partition is the only isolation, and nothing mechanical enforces it — the guard blocks destructive git but not `add`/`commit` or `Edit` — so every requirement here is load-bearing, not ceremony:
 
 1. **Declare the mode in every writer envelope** — the exact line `shared checkout; controller-partitioned file ownership`, followed by that writer's exclusive file list.
 2. **Partition the files.** Exclusive lists must be pairwise disjoint across concurrent writers — verify before dispatch; two tasks sharing a file run sequentially instead. The lists are the only ownership boundary there is.
 3. **State a writer cap** in the plan (e.g. "max 3 concurrent writers") and hold it.
-4. **No locks, no hold-markers — from anyone.** Writers take no mutex, and the controller creates none either: never drop a hold-marker at `<repo>/.orch-active` or any mutex path. A regular file at a mutex path is what broke the field deployment: `mkdir` fails against it forever, the reaper cannot release a claim no successful mkdir made, and the stale residue blocks every obedient writer while training the rest to bypass the lock.
+4. **No locks, no hold-markers — from anyone.** Writers take no lock, and the controller creates none either: an improvised hold-marker is what broke a field deployment — nothing ever released it, and the stale residue blocked every obedient writer while training the rest to bypass it.
 5. **Writers do not mutate git.** Index and tree are shared, so no `add`/`commit`/`stash`/`reset` from writers — the controller owns all git operations.
 6. **Triage and review** as in the isolated-writer steps. Nothing to merge — work lands directly in the shared tree, so tick each heading checkbox once its review passes.
 

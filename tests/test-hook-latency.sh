@@ -116,7 +116,6 @@ check_latency() {
 
 check_latency "session-start.sh"            "$START_EVENT"   "$SESSION_BUDGET_MS"
 check_latency "user-prompt-submit.sh"       "$PROMPT_EVENT"
-check_latency "orch-research-gate.sh"       "$PROMPT_EVENT"
 check_latency "orch-handoff-nudge.sh"       "$TRANSCRIPT_EVENT"
 # The nudge's slow path: a transcript over the floor, where it counts tokens and
 # emits additionalContext. It fires once per session, so every timed run clears
@@ -154,11 +153,9 @@ disk_refused "96,000 characters of copies" "' && '.join('cp -R a%d b%d' % (i, i)
 disk_refused "a 1.5 MB line" "'printf %s ' + 'a' * 1500000 + '; mkdir /tmp/claude-%d/pr' % os.getuid()"
 check_latency "skill-telemetry.sh"          "$SKILL_EVENT"
 check_latency "subagent-stop.sh"            "$TRANSCRIPT_EVENT"
-check_latency "orch-researcher-validator.sh" "$TRANSCRIPT_EVENT"
 check_latency "orch-verify-gate.sh"         "$TRANSCRIPT_EVENT"
 ORCH_RETRY_CAP=1 check_latency "orch-retry-cap.sh" "$TRANSCRIPT_EVENT"
 check_latency "orch-stop.sh"                "$TRANSCRIPT_EVENT"
-check_latency "orch-worktree-reaper.sh"     "$TRANSCRIPT_EVENT"
 # The Codex twins: a Stop payload naming the same transcript (the check reads
 # it and finds no PASS label), and a PreToolUse Bash payload on a project with
 # no cadence.json (the adapter's inert path, which every other project takes).

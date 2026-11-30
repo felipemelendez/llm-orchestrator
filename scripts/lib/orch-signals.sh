@@ -1,38 +1,33 @@
 #!/usr/bin/env bash
-# Shared signal patterns for the research gate — single source of truth.
+# Shared signal patterns — single source of truth.
 #
-# This file defines every regex pattern that counts as a research-relevant
-# signal. Both the sniffer (deterministic, shell) and the classifier (model
-# reasoning, documented in markdown) reference the SAME class names defined
-# here. Drift between them is a structural failure mode (silent dead branches
-# in the gate), so the test suite explicitly checks consistency between this
-# file and skills/research-classifier/SKILL.md.
+# This file defines the regex patterns that count as a research-relevant
+# signal, under the same class names skills/research-classifier/SKILL.md uses
+# in prose, plus the security pattern the code review matches against a diff.
+# tests/test-research-classifier.sh checks that the classes here and the
+# skill's signal list stay in step.
 #
-# Sourced by:
-#   - scripts/hooks/orch-research-gate.sh (sniffer compel logic)
-#   - tests/test-research-classifier.sh (classifier heuristic test)
-#   - tests/test-research-gate.sh (drift detection across files)
+# Used by:
+#   - scripts/lib/orch-review.py (ORCH_SIG_SECURITY_DIFF: the security lens)
+#   - tests/test-research-classifier.sh (classifier heuristic + drift check)
 #
 # Adding a new signal class:
 #   1. Define ORCH_SIG_<NAME>='<extended regex>' here.
-#   2. Add a row to the YES signals table in skills/research-classifier/SKILL.md
-#      with a class label that contains the keyword named in SIGNAL_CLASSES_MAP
+#   2. Add it to the YES signals in skills/research-classifier/SKILL.md with a
+#      class label that contains the keyword named in ORCH_SIGNAL_CLASSES_MAP
 #      below.
-#   3. Add a compose branch in scripts/hooks/orch-research-gate.sh that uses
-#      the new variable.
-#   4. Run ./tests/test-research-gate.sh — drift detection will fail if any
-#      of the three are out of sync.
+#   3. Run ./tests/test-research-classifier.sh — the drift check fails if the
+#      two are out of sync.
 #
 # Bash 3.2 compatible. Patterns are extended regex (for grep -E).
 # Match against the LOWERCASED input — patterns assume lowercase.
 
 # === Design-intent signals ===
-# These signals compel only when combined with a design verb (the sniffer's
-# compose logic). They represent "the user is committing to use X".
+# They represent "the user is committing to use X".
 
 # Library / framework / SDK proper nouns.
 # Includes both pure libraries (react, prisma) and vendor names (stripe, supabase)
-# because the sniffer's design-verb-required branch treats them uniformly.
+# because the classifier treats them uniformly.
 ORCH_SIG_LIBRARY='\b(next\.?js|react|vue|svelte|angular|nuxt|astro|remix|prisma|drizzle|sequelize|mongoose|typeorm|tailwindcss|tailwind|django|fastapi|flask|spring|rails|laravel|express|hono|nest\.?js|nestjs|trpc|graphql|apollo|axios|boto3|aws-sdk|stripe|auth0|nextauth|clerk|supabase|firebase|cloudflare|vercel|netlify|openai|anthropic|langchain|llamaindex|pydantic|sqlalchemy|mocha|vitest|jest|playwright|cypress|webpack|vite|rollup|esbuild|turbopack|biome|eslint|prettier|ruff|mypy|openssl|claude[[:space:]]?code|claude-code|mcp[[:space:]]+server|jsonl[[:space:]]+transcript)\b'
 
 # Structural library/dependency shapes — name-agnostic complement to the curated
@@ -96,7 +91,7 @@ ORCH_SIG_VERSION='(\bv[0-9]+(\.[0-9]+)*\b|\b[0-9]+\.[0-9]+(\.[0-9]+)*\b|(>=|<=|=
 ORCH_SIG_VERSION_NOISE='(^|[^a-z0-9])(line|lines|step|phase|page|row|col|column|section|item|task|part|figure|table|chapter|point|option|priority)[[:space:]]+[0-9]+\.[0-9]+|[0-9]+\.[0-9]+[[:space:]]*(s|ms|sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|kb|mb|gb|tb|px|em|rem|%|x)([^a-z0-9]|$)'
 
 # Security-sensitive verbs and nouns.
-# Used by the research gate (design-shape compel branch) — whole-word boundary
+# Whole-word boundary
 # required here so that bare prose doesn't fire.
 ORCH_SIG_SECURITY='\b(auth|crypto|payment|secret|jwt|oauth|password|credential|encryption|tls|ssl|webhook)\b|\b(access|refresh|bearer|api|session|csrf)[-_ ]?tokens?\b'
 
@@ -111,17 +106,15 @@ ORCH_SIG_SECURITY_DIFF='(auth|crypt|payment|secret|jwt|oauth|password|credential
 # Architectural signals (verb-or-noun shape).
 ORCH_SIG_ARCH='\b(migrate|migrating|migration|set[[:space:]]+up|wire|wiring|integrate|integrating|replace[[:space:]]+.+[[:space:]]+with|switch[[:space:]]+from|schema|config[[:space:]]+syntax)\b'
 
-# Design intent verbs — required alongside one of the above for the sniffer's
-# design-shape compel branch.
+# Design intent verbs — a modifier that combines with one of the above.
 ORCH_SIG_DESIGN_VERB='\b(add|implement|build|set[[:space:]]+up|wire|wiring|integrate|integrating|migrate|migrating|migration|upgrade|upgrading|refactor|create|introduce|switch[[:space:]]+from|replace)\b'
 
 # Explicit user invocation.
 ORCH_SIG_INVOCATION='/llm-orchestrator:research\b'
 
 # === Question-shape signals ===
-# These signals compel WITHOUT a design verb. They're queries against project
-# state or upstream sources, not design commitments. The sniffer's
-# question-shape compel branch uses these directly.
+# These signals count WITHOUT a design verb. They're queries against project
+# state or upstream sources, not design commitments.
 
 # Installed-version lookups.
 ORCH_SIG_QUESTION_VERSION='\b(what[[:space:]]+version[[:space:]]+of|which[[:space:]]+version[[:space:]]+of|current[[:space:]]+version[[:space:]]+of|version[[:space:]]+is[[:space:]]+installed|version[[:space:]]+do[[:space:]]+we[[:space:]]+have|version[[:space:]]+are[[:space:]]+we[[:space:]]+on)\b'
@@ -129,8 +122,8 @@ ORCH_SIG_QUESTION_VERSION='\b(what[[:space:]]+version[[:space:]]+of|which[[:spac
 # Self-referential / local-state suppressor. A version question about the
 # orchestrator plugin itself (or "this plugin") is answerable by reading
 # on-disk files — it needs no upstream-docs research pass. When this matches,
-# the installed-version question branch does NOT compel the gate. It is a
-# suppressor, not a compel signal: it never appears in the signal-class map.
+# the installed-version question does not count as a signal. It is a
+# suppressor, not a signal: it never appears in the signal-class map.
 # It is intentionally narrow so library lookups ("what version of openssl is
 # installed") still compel.
 ORCH_SIG_LOCAL_SELF_LOOKUP='\b(llm-orchestrator|llm[[:space:]]+orchestrator|this[[:space:]]+plugin|the[[:space:]]+orchestrator[[:space:]]+plugin)\b'
@@ -148,10 +141,10 @@ ORCH_SIG_QUESTION_DEPRECATION='\b(is[[:space:]]+[^[:space:]]{1,30}[[:space:]]+de
 # in the skill body.
 #
 # NOTE: ORCH_SIG_DESIGN_VERB is intentionally absent from this map. Design
-# verbs are a *compose modifier* used only by the sniffer to combine with
+# verbs are a *compose modifier* that combines with
 # library/version/security signals — they aren't a YES signal class in their
 # own right and don't appear as a row in the classifier's table. They're
-# internal to sniffer routing.
+# not a class of their own.
 #
 # Format: one entry per line, "VARIABLE_NAME=KEYWORD".
 # The keyword is matched case-insensitively against the skill body.

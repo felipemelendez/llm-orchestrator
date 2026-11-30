@@ -3,7 +3,7 @@
 
 Consumers acquire a lease *before* accessing scratch, and explicitly attest that
 they and their children stopped when releasing it. Stop hooks may only `retry`.
-No age, PID, final-message text, or worktree mutex establishes task completion.
+No age, PID or final-message text establishes task completion.
 State and flock files live outside scratch and remain as small recovery records.
 Successful records expire after seven days; unfinished records never expire.
 Routine Stop retries only empty-root cleanup within a bounded registry scan.
@@ -440,8 +440,6 @@ class Manager:
         self.owned(scratch, state["identity"])
         if not shutil.rmtree.avoids_symlink_attacks:
             return ["Python lacks safe descriptor-based recursive deletion"]
-        if (scratch / ".orch-active").exists() or (scratch / ".orch-active").is_symlink():
-            return ["scratch has an active or uncertain writer mutex"]
         if routine:
             # Stop never traverses trees, invokes Git cleanup or starts recursive
             # deletion. Even a previously small tree may have grown since finish.
@@ -468,8 +466,6 @@ class Manager:
                     self.save(state)
                     continue
                 self.owned(path, resource["identity"])
-                if (path / ".orch-active").exists() or (path / ".orch-active").is_symlink():
-                    raise Unsafe("active or uncertain writer mutex")
                 if resource["kind"] == "worktree":
                     self.worktree_safe(state, path)
                 elif resource["kind"] == "clone":
@@ -503,7 +499,7 @@ class Manager:
             if skip is not None and Path(root) == path:
                 dirs[:] = [name for name in dirs if path / name != skip]
                 files = [name for name in files if path / name != skip]
-            if ".git" in dirs or ".git" in files or ".orch-active" in dirs or ".orch-active" in files:
+            if ".git" in dirs or ".git" in files:
                 return True
             if "HEAD" in files and "objects" in dirs and "refs" in dirs:
                 return True  # bare repositories also contain unique work

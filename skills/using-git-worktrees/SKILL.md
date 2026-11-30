@@ -26,7 +26,7 @@ case as much as to batch fan-out: the harness branches from the default branch, 
 `HEAD`, so the subagent edits against the wrong base; the `worktree.baseRef: head` mitigation is a
 user setting a plugin cannot ship; the harness never reports the worktree path, so the registry
 claim, provenance marker, and green-baseline capture below have nowhere to land; and native
-cleanup keeps changed worktrees in a location the reaper never scans. (The dated evaluation brief
+cleanup keeps changed worktrees in a location the tooling never scans. (The dated evaluation brief
 lives under `docs/llm-orchestrator/research/`, a local working directory that is not distributed;
 the operative reasons are all inline here.) Create the worktree yourself with the steps below —
 for parallel writers, the materialize engine per `dispatching-parallel-agents` — and pass the path
@@ -38,8 +38,7 @@ into the dispatch envelope.
    you're already in a worktree — don't nest.
 
 2. **Pick the directory.** `.worktrees/<slug>` — project-local, and the only path the tooling
-   knows: `scripts/orch-worktree-materialize.sh` hardcodes `${PWD}/.worktrees/` and the reaper
-   only scans there (a `~/.llm-orchestrator/worktrees/` fallback was documented once but never
+   knows: `scripts/orch-worktree-materialize.sh` hardcodes `${PWD}/.worktrees/` (a `~/.llm-orchestrator/worktrees/` fallback was documented once but never
    implemented). If the project-local path is unusable, stop and say so rather than inventing a
    location nothing else knows about.
 
@@ -62,21 +61,10 @@ into the dispatch envelope.
    this marker). `.orch-worktree-lock` records the owning session id for the registry's
    `--list`/`--release` — it is *informational provenance*, not the anti-clobber mechanism.
 
-   The two **real mechanical guards** are: (a) at create time, `git worktree add`'s refusal of a
+   The **real mechanical guard** is at create time: `git worktree add`'s refusal of a
    duplicate path/branch plus the registry's atomic folder claim (see
-   `orch-worktree-materialize.sh`); (b) at write time, the implementer's atomic
-   `<worktree>/.orch-active` folder mutex — two writers handed the same path can never both
-   proceed: the mkdir system call has one winner. Both fail loudly; neither relies
-   on a writer reading and obeying a text file.
-
-   The mutex guard only means something when the thing at the path is what the protocol defines:
-   a *directory* created by `mkdir`. A **regular file** at an `.orch-active` path is
-   **protocol corruption**, not a held lock — a hold-marker something improvised outside the protocol (a
-   controller once dropped one at the repo root and blocked every obedient writer). `mkdir` fails
-   against it forever, no writer owns it, and the reaper refuses to remove what no successful
-   mkdir claimed. Operator remedy: inspect and delete the file (`rm`, not `rmdir`). The
-   implementer's BLOCKED message distinguishes "held by a writer (directory)" from "corrupted
-   (file)" so nobody chases a phantom writer.
+   `orch-worktree-materialize.sh`). It fails loudly and does not rely on a writer reading
+   and obeying a text file. One worktree per task; never hand two writers the same path.
 
 5. **Add to .gitignore if needed.**
    ```

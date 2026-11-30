@@ -244,11 +244,7 @@ class LifecycleTests(unittest.TestCase):
                 result = self.assert_retained(clone)
                 self.assertTrue(any(str(clone) in reason for reason in result["reasons"]), result)
 
-    def test_clone_with_writer_mutex_or_nested_repository_is_kept(self):
-        clone = self.clone()
-        (clone / ".orch-active").write_text("writer")
-        self.assert_retained(clone)
-        self.new_task()
+    def test_clone_with_nested_repository_is_kept(self):
         clone = self.clone()
         self.git("init", "-q", str(clone / "nested"))
         self.assert_retained(clone)
@@ -282,19 +278,6 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.manager.finish(self.task_id, retry=True)["status"], "open")
         self.assertEqual(self.manager.retry_project(self.project), {"tasks": []})
         self.assertTrue(self.scratch.exists())
-
-    def test_mutex_is_separate_from_consumer_lease(self):
-        token = self.acquire("reviewer")
-        mutex = self.scratch / ".orch-active"
-        mutex.mkdir()
-        mutex.rmdir()  # worktree reaper is not a consumer release
-        self.assert_retained()
-        self.release(token)
-        mutex.mkdir()
-        result = self.assert_retained()
-        self.assertIn("mutex", str(result["reasons"]))
-        mutex.rmdir()
-        self.assertEqual(self.manager.finish(self.task_id, retry=True)["status"], "done")
 
     def test_clean_detached_worktree_retained_commit_is_removed(self):
         worktree = self.resource()

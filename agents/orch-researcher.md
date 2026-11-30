@@ -19,7 +19,7 @@ Your only writes are the brief and the cache entries — both outside the source
 
 1. **The brief** — at the path you were given, following `templates/research-brief.md`.
 2. **A Status block** — exactly one of the four outcomes below, nothing outside it. The controller routes on the literal outcome token; a `Status: DONE` or any other improvisation breaks that routing.
-3. **Cache writes** — for each library you fetched fresh, `<cache-root>/<library-slug>.md` with `retrieved_at: <ISO-date>` frontmatter, so the next gate reuses it instead of re-paying the fetch.
+3. **Cache writes** — for each library you fetched fresh, `<cache-root>/<library-slug>.md` with `retrieved_at: <ISO-date>` frontmatter, so the next research run reuses it instead of re-paying the fetch.
 
 ## The four outcomes — pick exactly one
 

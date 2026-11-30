@@ -209,6 +209,51 @@ printf '\n%s== Stop hook integration ==%s\n' "$DIM" "$RESET"
 must_grep "$ROOT/scripts/hooks/orch-stop.sh" 'RESEARCH_CACHE_DIR' "Stop hook tracks research cache dir"
 must_grep "$ROOT/scripts/hooks/orch-stop.sh" 'ORCH_RESEARCH_RETENTION_DAYS' "Stop hook honors ORCH_RESEARCH_RETENTION_DAYS env var"
 
+# Cache TTL: run the Stop hook against an isolated home and check what it prunes.
+printf '\n%s== Cache TTL frontmatter tests ==%s\n' "$DIM" "$RESET"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+OLD35="$(date -v-35d +%Y%m%d%H%M 2>/dev/null || date -d "35 days ago" +%Y%m%d%H%M)"  # portable-ok: BSD-first, GNU fallback
+CACHE=$TMP/cache
+mkdir -p "$CACHE/research/cache"
+
+# old + no frontmatter → default 30d → prune
+cat > "$CACHE/research/cache/no-fm.md" <<'EOF'
+# old cache, no fm
+EOF
+touch -t "$OLD35" "$CACHE/research/cache/no-fm.md"
+
+# old + 90-day TTL → don't prune
+cat > "$CACHE/research/cache/long.md" <<'EOF'
+---
+cache_ttl_days: 90
+---
+# stable lib
+EOF
+touch -t "$OLD35" "$CACHE/research/cache/long.md"
+
+# old + 7-day TTL → prune
+cat > "$CACHE/research/cache/short.md" <<'EOF'
+---
+cache_ttl_days: 7
+---
+# volatile
+EOF
+touch -t "$OLD35" "$CACHE/research/cache/short.md"
+
+# fresh + no fm → don't prune
+cat > "$CACHE/research/cache/fresh.md" <<'EOF'
+# fresh
+EOF
+touch -t "$(date -v-1d +%Y%m%d%H%M 2>/dev/null || date -d '1 day ago' +%Y%m%d%H%M)" "$CACHE/research/cache/fresh.md"  # portable-ok: BSD-first, GNU fallback
+
+ORCH_HOME="$CACHE" bash "${ROOT}/scripts/hooks/orch-stop.sh"
+
+if [[ -f "$CACHE/research/cache/long.md" ]]; then ok "90-day TTL keeps 35d-old cache"; else fail "90-day TTL" "long.md was pruned"; fi
+if [[ -f "$CACHE/research/cache/fresh.md" ]]; then ok "Fresh cache survives"; else fail "fresh cache" "pruned"; fi
+if [[ ! -f "$CACHE/research/cache/no-fm.md" ]]; then ok "Default 30d TTL prunes 35d-old cache"; else fail "default TTL" "no-fm.md still present"; fi
+if [[ ! -f "$CACHE/research/cache/short.md" ]]; then ok "7-day TTL prunes 35d-old cache"; else fail "7-day TTL" "short.md still present"; fi
+
 # ============================================================
 # Summary
 # ============================================================

@@ -9,7 +9,7 @@ Before any commit:
 It discovers the suites, prints one line per suite, dumps the tail of anything that failed,
 and exits non-zero with the names. Suites are **discovered, not listed**: CI used to
 enumerate them by hand and the list drifted until eight of the 31 suites that existed — the
-writer-mutex modes, the retry cap, telemetry, detect, hook latency, and all three handoff
+writer isolation modes, the retry cap, telemetry, detect, hook latency, and all three handoff
 suites — were never run by CI at all, while CI reported green. Any deliberate exclusion
 lives in `SKIP` inside the runner with a reason, and prints on every run.
 
@@ -139,8 +139,8 @@ one exits non-zero on failure.
 | `test-codex-adapter.sh` | the Codex file guard |
 | `test-install-global.sh` | `--global` and `--codex` under a temporary HOME: the block, the removal of what an earlier `--codex` wrote, the plugin's Stop command run for real, and (with `CODEX_BIN` set) a real plugin install listed by Codex |
 | `test-guard-no-verify.sh`, `test-destructive-git-guard.sh` | the two PreToolUse guards — both fail-open and false-positive directions |
-| `test-worktree-reaper.sh`, `test-worktree-materialize.sh`, `test-worktree-integrate.sh`, `test-writer-mutex-modes.sh` | worktree lifecycle, mutex ownership, and the writer-isolation mode contract |
-| `test-research-gate.sh`, `test-research-classifier.sh`, `test-research-brief.sh` | the research gate's compel/skip precision and the brief contract |
+| `test-worktree-materialize.sh`, `test-worktree-integrate.sh`, `test-writer-isolation-modes.sh` | worktree lifecycle and the writer-isolation mode contract |
+| `test-research-classifier.sh`, `test-research-brief.sh` | the classifier's curated examples, the brief contract and research-cache pruning |
 | `test-detect.sh`, `test-lib-resolution.sh`, `test-telemetry.sh`, `test-retry-cap.sh`, `test-hook-latency.sh` | toolchain detection, lib lookup, opt-in telemetry, retry breaker, per-hook latency budget |
 | `test-eval-cases.sh` | every `claude plugin eval` case matches the case schema, fails on its bare scaffold, and passes on its reference solution |
 | `test-review-compare.sh` | every planted review defect fails its held-out check but passes the committed tests, the comparison scores replies with the review script's own parsers, and the scorer counts a dry run with fake reviewers correctly |
@@ -149,7 +149,7 @@ one exits non-zero on failure.
 **Isolation is a hard requirement for new suites.** Use `mktemp -d` for both the
 scratch dir and `ORCH_HOME`, and clean up with a `trap`. Suites used to share
 fixed `/tmp` paths, so two concurrent runs deleted each other's fixtures
-mid-suite and the research-gate suite failed intermittently — a flake that reads
+mid-suite and one suite failed intermittently — a flake that reads
 exactly like a real bug and costs a day.
 
 ## CI integration
