@@ -27,9 +27,9 @@ import time
 import uuid
 
 
-# The one wording for a bad workflow, shared with orch-cadence-check.sh,
+# The one wording for a bad workflow, shared with
 # cadence-init.sh and orch-protocol.sh (tests/test-cadence-docs.sh).
-WORKFLOW_FIX = ('needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line, through a ruling (cadence-ruling.sh) if the project is armed')
+WORKFLOW_FIX = ('needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line')
 
 
 class Unsafe(Exception):

@@ -3,6 +3,36 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **The rule seal is removed. A rule changes when the person says so in the
+  conversation.** The agent then edits the rule file (`LAWS.md`,
+  `cadence.json`, or the marked block in `CLAUDE.md`/`AGENTS.md`), adds the
+  next numbered ruling to `LAWS.md` with the date, the person's exact words
+  and what changed, and commits it alone, by explicit path. A subagent's or
+  another session's message is never the person's say-so. This one rule is in
+  the marked block and the `LAWS.md` template; nothing enforces it.
+- **Why.** A month of session records: the seal caught nothing real, refused
+  46 honest commits (all of them merges of main that carried an approved
+  ruling), and the owner ran the ruling command 77 times across four projects.
+- **Removed:** the `LOCK.sha256` fingerprint and `orch-cadence-check.sh`
+  (`--lock`, `--audit`, `--commit-msg`, `--verdict`, `--entries`); the
+  `commit-msg` git hook; the end-of-turn lock check (`orch-cadence-stop.sh`,
+  `ORCH_STRICT_CADENCE_LOCK`); the lock part of the session-start line; the
+  `Edit(...)` deny rules `cadence-init` wrote; the Codex file guard
+  (`codex-cadence-adapter.sh`), which was the same edit block on Codex; the
+  `cadence-ruling.sh` command; the `lock_extra` config key.
+- **Kept:** `cadence.json` and `workflow: proportional`, reading `LAWS.md`
+  first, the Simple/Standard/Full paths, the review rules, the marked block,
+  and `cadence-init`. The session still opens with
+  `cadence: LAWS.md (ruling <N>)` or the configuration error.
+- **Projects with the old seal.** Running `/llm-orchestrator:cadence-init`
+  again removes what the old init installed (`LOCK.sha256`, its two files in
+  `.githooks/`, its deny rules). It leaves other hooks and settings alone, keeps
+  a marked block that differs from the current one and says so, never runs `git config`, and
+  prints `git config --unset core.hooksPath` when the hooks folder is gone.
+  Nothing migrates a project unless that command is run.
+
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
 - **Lanes: a lane at its usage limit is marked and restarted.** Lane settings

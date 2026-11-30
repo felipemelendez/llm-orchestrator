@@ -15,12 +15,10 @@ update it, and what it does not do.
   script as on Claude Code. See [Reviews from Codex](codex-provider.md).
 - **The shared instructions** in `~/.codex/AGENTS.md`, so every Codex session
   knows to read a project's rulebook before changing code.
-- **Three hooks:**
-  1. *The file guard.* In a project with the cadence on, it refuses a command
-     or patch that would change the rulebook, the config or the lock.
-  2. *The completion check* ([what it is](../README.md#what-happens-by-default)).
+- **Two hooks:**
+  1. *The completion check* ([what it is](../README.md#what-happens-by-default)).
      On Codex it sends the assistant back once, instead of leaving a note.
-  3. *Scratch cleanup.* It removes temporary files left by finished tasks.
+  2. *Scratch cleanup.* It removes temporary files left by finished tasks.
 
 None of the hooks prints a message for you. Planning, brainstorming and the
 other skills and hooks stay in Claude Code.
@@ -45,8 +43,7 @@ other skills and hooks stay in Claude Code.
    ```
 
 3. Open a new Codex session, run `/hooks`, and trust the plugin's entries.
-   `/hooks` lists four: the file guard twice (once for shell commands, once
-   for patches), the completion check, and scratch cleanup. Codex runs only
+   `/hooks` lists two: the completion check and scratch cleanup. Codex runs only
    hooks you have trusted, and no command can do this step for you.
 
 What each step writes:
@@ -123,15 +120,7 @@ hooks over: a `--copy` install wires them into a project's
 `.codex/hooks.json`. Decline that for this plugin's hooks; they are written
 for Claude Code.
 
-## How the two checks behave
-
-**The file guard** runs before every shell command and patch. In a project
-with the cadence on, a command or patch that names a locked file is refused
-unless it is one plain read on its own line, such as
-`cat docs/llm-orchestrator/LAWS.md`. The refusal tells the assistant how to
-read the file and that a change is a ruling. It has no off switch: a locked
-file changes only by [a ruling](cadence.md#changing-the-rules) you apply in
-your own terminal. In other projects it does nothing.
+## How the completion check behaves
 
 **The completion check** runs when the assistant stops. It reads only the
 records Codex writes when a command finishes, with the exact command and exit

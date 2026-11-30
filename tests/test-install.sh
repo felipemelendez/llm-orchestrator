@@ -382,21 +382,16 @@ mv "$TMP/keep.a" "$TMP/src/agents/orch-implementer.md"
 # thing that fails closed when one of them is deleted, which is exactly the
 # blind spot this section exists for.
 for cadence_entry in commands/cadence-init.md \
-                     scripts/hooks/codex-cadence-adapter.sh \
                      scripts/hooks/codex-verify-gate.sh \
                      scripts/lib/codex-completion-check.py \
-                     scripts/lib/codex-cadence-read-command.py \
                      scripts/lib/orch-completion-check.py \
                      scripts/lib/orch-subagent-report.py \
-                     skills/cadence/scripts/cadence-ruling.sh \
                      templates/cadence-global-block.md \
                      skills/cadence/SKILL.md \
                      skills/cadence/CADENCE.md \
                      skills/cadence/scripts/orch-cadence-gate.sh \
-                     skills/cadence/scripts/orch-cadence-check.sh \
                      skills/cadence/scripts/cadence-detect.sh \
                      skills/cadence/scripts/cadence-init.sh \
-                     skills/cadence/references/commit-msg \
                      skills/cadence/references/laws.md; do
   if [[ -f "$TMP/src/$cadence_entry" ]]; then
     mv "$TMP/src/$cadence_entry" "$TMP/keep.a"
@@ -562,22 +557,23 @@ else
 fi
 
 # ------------------------------------------------------------
-# P10 — the cadence check script reaches a --copy install.
-#
-# `${CLAUDE_PLUGIN_ROOT}` is rewritten only inside the plugin's hook manifest, so
-# anything that resolves the check script through that token is wrong in a --copy
-# layout. The commit-msg hook and `--audit` both call the script from wherever the
-# install put it, which is one of two places:
-#   plugin: <plugin>/skills/cadence/scripts/orch-cadence-check.sh
-#   --copy: <proj>/.claude/skills/cadence/scripts/orch-cadence-check.sh
+# P10 — the cadence scripts reach a --copy install, and the removed rule seal
+# does not.
 # ------------------------------------------------------------
-section "--copy ships the cadence check script (P10)"
+section "--copy ships the cadence scripts, without the seal (P10)"
 
-if [[ -f "$TMP/proj/.claude/skills/cadence/scripts/orch-cadence-check.sh" ]]; then
-  ok "the cadence check script reaches .claude/skills/cadence/scripts/"
+if [[ -f "$TMP/proj/.claude/skills/cadence/scripts/cadence-init.sh" ]]; then
+  ok "the cadence init reaches .claude/skills/cadence/scripts/"
 else
-  fail "the cadence check script reaches .claude/skills/cadence/scripts/" \
-       "missing $TMP/proj/.claude/skills/cadence/scripts/orch-cadence-check.sh"
+  fail "the cadence init reaches .claude/skills/cadence/scripts/" \
+       "missing $TMP/proj/.claude/skills/cadence/scripts/cadence-init.sh"
+fi
+if [[ -e "$TMP/proj/.claude/skills/cadence/scripts/orch-cadence-check.sh" \
+      || -e "$TMP/proj/.claude/skills/cadence/references/commit-msg" \
+      || -e "$TMP/proj/.claude/scripts/hooks/orch-cadence-stop.sh" ]]; then
+  fail "no seal file is installed" "a lock check, commit hook or end-of-turn lock hook was copied"
+else
+  ok "no seal file is installed"
 fi
 
 # ------------------------------------------------------------

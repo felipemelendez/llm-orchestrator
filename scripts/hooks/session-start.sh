@@ -117,21 +117,19 @@ truncate_at_line() {
 #
 # Stage 1 is orch_protocol_workflow, the same test the per-turn hook uses, so
 # the two hooks always agree on whether the cadence is on. A project without a
-# cadence.json pays one git call and nothing else: no verdict and no
+# cadence.json pays one git call and nothing else: no cadence line and no
 # reply-format rule (tests/test-cadence-session-start.sh). A cadence.json that
-# does not decode still gets the verdict, which reports the error, but no
+# does not decode still gets the line, which reports the error, but no
 # reply-format rule.
 #
-# The verdict is PREPENDED because truncation drops the TAIL: whatever else the
-# budget eats, the session opens knowing whether the lock still matches the tree.
-# It is a REPORT and never enforcement — this hook already exits early on
+# The line is PREPENDED because truncation drops the TAIL. It is a REPORT and
+# never enforcement — this hook already exits early on
 # ORCH_DISABLED_HOOKS=orch-session-start, so nothing may depend on it.
 # ---------------------------------------------------------------------------
 CADENCE_PREFIX=""
 CADENCE_STATE=""
 CADENCE_PROJ="${CLAUDE_PROJECT_DIR:-${PWD}}"
-# Resolve the library from this script's own location first, like the check
-# script below, so a wrong CLAUDE_PLUGIN_ROOT still finds it; fall back to ROOT.
+# Resolve the library from this script's own location first, so a wrong CLAUDE_PLUGIN_ROOT still finds it; fall back to ROOT.
 # With neither present the install is broken and the cadence reads as off.
 PROTOCOL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/../lib/orch-protocol.sh"
 [[ -f "${PROTOCOL_LIB}" ]] || PROTOCOL_LIB="${ROOT}/scripts/lib/orch-protocol.sh"
@@ -151,24 +149,16 @@ if [[ -n "${CADENCE_STATE}" ]]; then
     else printf 'nosha256'; fi
   }
   HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
-  # Never ${CLAUDE_PLUGIN_ROOT} for this: install.sh --copy rewrites that token
-  # only inside hooks/hooks.json. Resolving from this script's own location
-  # works in the plugin layout and in a --copy install alike.
-  CHECK_WANT="${HOOK_DIR}/../../skills/cadence/scripts/orch-cadence-check.sh"
-  CHECK_DIR="$(cd "${HOOK_DIR}/../../skills/cadence/scripts" 2>/dev/null && pwd)"
-  CHECK_SH="${CHECK_DIR}/orch-cadence-check.sh"
-  if [[ -n "${CHECK_DIR}" && -f "${CHECK_SH}" ]]; then
-    VERDICT=$(bash "${CHECK_SH}" --root "${CADENCE_PROJ}" --verdict 2>/dev/null)
-    [[ -n "${VERDICT}" ]] || VERDICT="cadence: the check script returned no verdict"
-    # The project's own copy of the check, which the git layer runs, can drift
-    # from the plugin's when the plugin updates. Say so rather than let two
-    # different rules run in two different places.
-    if [[ -f "${CADENCE_PROJ}/.githooks/orch-cadence-check.sh" ]] \
-       && ! cmp -s "${CADENCE_PROJ}/.githooks/orch-cadence-check.sh" "${CHECK_SH}"; then
-      VERDICT="${VERDICT} · hook copy differs from the plugin's (re-run the cadence init: it writes an upgrade ruling to apply with cadence-ruling.sh)"
+  # One line: the rulebook and its highest ruling, or the configuration error.
+  VERDICT=$(orch_protocol_config_error "${CADENCE_STATE}")
+  if [[ -z "${VERDICT}" ]]; then
+    _laws="${CADENCE_PROJ}/docs/llm-orchestrator/LAWS.md"
+    if [[ -f "${_laws}" ]]; then
+      _ruling=$(grep -oE 'Ruling [0-9]+' "${_laws}" 2>/dev/null | grep -oE '[0-9]+' | sort -n | tail -1)
+      VERDICT="cadence: LAWS.md (ruling ${_ruling:-—})"
+    else
+      VERDICT="cadence: LAWS.md absent"
     fi
-  else
-    VERDICT="cadence: check script missing at ${CHECK_WANT}"
   fi
   GUARDS="none"
   if ls "${HOOK_DIR}"/guard-*.sh >/dev/null 2>&1; then
@@ -177,27 +167,6 @@ if [[ -n "${CADENCE_STATE}" ]]; then
   CADENCE_PREFIX="${VERDICT} · guards: ${GUARDS}
 
 "
-  # The snapshot the cadence Stop hook compares against, so it can tell a
-  # mutation made in THIS session from one the session inherited. Best effort:
-  # a session that cannot write it degrades to reporting, never to blocking.
-  if . "${HOOK_DIR}/../lib/orch-project.sh" 2>/dev/null \
-     && declare -f orch_project_hash >/dev/null 2>&1; then
-    _snap_dir="${ORCH_HOME:-${HOME}/.llm-orchestrator}/state"
-    if mkdir -p "${_snap_dir}" 2>/dev/null; then
-      _snap="${_snap_dir}/cadence-snapshot.$(orch_project_hash)"
-      case "${VERDICT}" in
-        *"lock CHANGED "*)
-          _changed="${VERDICT#*lock CHANGED }"
-          _changed="${_changed%% · *}"
-          printf '%s' "${_changed}" | tr ',' '\n' \
-            | sed -e 's/ *+[0-9].*$//' -e 's/^ *//' -e 's/ *$//' \
-            | grep -v '^$' > "${_snap}" 2>/dev/null || true
-          ;;
-        *"lock OK"*) printf 'OK\n' > "${_snap}" 2>/dev/null || true ;;
-        *)           printf 'UNARMED\n' > "${_snap}" 2>/dev/null || true ;;
-      esac
-    fi
-  fi
 fi
 
 # ---------------------------------------------------------------------------

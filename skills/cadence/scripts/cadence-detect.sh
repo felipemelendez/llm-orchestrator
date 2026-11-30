@@ -52,9 +52,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# The one wording for a bad workflow, shared with orch-cadence-check.sh,
+# The one wording for a bad workflow, shared with
 # cadence-init.sh, orch-task-resources.py and orch-protocol.sh.
-WF_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line, through a ruling (cadence-ruling.sh) if the project is armed'
+WF_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line'
 EXISTING="$ROOT_DIR/docs/llm-orchestrator/cadence.json"
 if [ -z "$FORCE_PROFILE" ] && [ -f "$EXISTING" ] \
    && grep -qE '"enabled"[[:space:]]*:[[:space:]]*true' "$EXISTING" 2>/dev/null \
@@ -93,7 +93,7 @@ case "$PROFILE" in
   "comment_prefixes": ["//", "/*", "*", "*/"],
   "positive_control": { "file_ext": ".ts", "snippet": "export const __orchPositiveControl: number = 'x';", "expect_marker": "error TS" },
   "wait_patterns": [], "wait_timeout_s": 1800,
-  "scratch_dir": "", "refuse_paths": [], "lock_extra": [], "install_cmd": "" }
+  "scratch_dir": "", "refuse_paths": [], "install_cmd": "" }
 JSON
   ;;
   vitest) cat <<'JSON'
@@ -111,7 +111,7 @@ JSON
   "comment_prefixes": ["//", "/*", "*", "*/"],
   "positive_control": { "file_ext": ".ts", "snippet": "export const __orchPositiveControl: number = 'x';", "expect_marker": "error TS" },
   "wait_patterns": [], "wait_timeout_s": 1800,
-  "scratch_dir": "", "refuse_paths": [], "lock_extra": [], "install_cmd": "" }
+  "scratch_dir": "", "refuse_paths": [], "install_cmd": "" }
 JSON
   ;;
   pytest) cat <<'JSON'
@@ -129,7 +129,7 @@ JSON
   "comment_prefixes": ["#"],
   "positive_control": { "file_ext": ".py", "snippet": "def __orch_positive_control(:", "expect_marker": "SyntaxError" },
   "wait_patterns": [], "wait_timeout_s": 1800,
-  "scratch_dir": "", "refuse_paths": [], "lock_extra": [], "install_cmd": "" }
+  "scratch_dir": "", "refuse_paths": [], "install_cmd": "" }
 JSON
   ;;
   shell-suites) cat <<'JSON'
@@ -148,7 +148,7 @@ JSON
   "comment_prefixes": ["#"],
   "positive_control": { "file_ext": ".sh", "snippet": "if then; fi", "expect_marker": "syntax error" },
   "wait_patterns": [], "wait_timeout_s": 1800,
-  "scratch_dir": "", "refuse_paths": [], "lock_extra": [], "install_cmd": "" }
+  "scratch_dir": "", "refuse_paths": [], "install_cmd": "" }
 JSON
   ;;
   *) cat <<'JSON'
@@ -162,7 +162,7 @@ JSON
   "comment_prefixes": ["#", "//"],
   "positive_control": { "file_ext": "", "snippet": "", "expect_marker": "" },
   "wait_patterns": [], "wait_timeout_s": 1800,
-  "scratch_dir": "", "refuse_paths": [], "lock_extra": [], "install_cmd": "" }
+  "scratch_dir": "", "refuse_paths": [], "install_cmd": "" }
 JSON
   ;;
 esac

@@ -97,7 +97,7 @@ block of `.claude/settings.json`.
 
 | Hook | What it does | On by default | Off with `minimal` | Name to turn it off |
 |---|---|---|---|---|
-| `session-start.sh` | Adds a short note on when skills apply; in a cadence project, the lock check and reply format | yes | stays on, without the recovery note after compaction | `orch-session-start` |
+| `session-start.sh` | Adds a short note on when skills apply; in a cadence project, the rulebook line and reply format | yes | stays on, without the recovery note after compaction | `orch-session-start` |
 | `user-prompt-submit.sh` | Reminds the assistant of the reply format each turn, in cadence projects only | yes | yes | `orch-user-prompt-submit` |
 | `orch-handoff-nudge.sh` | Reminds the assistant once to write a handoff note when the conversation gets long (see `ORCH_CONTEXT_HANDOFF_TOKENS` below) | yes | yes | `orch-handoff-nudge` |
 | `guard-no-verify.sh` | Refuses git commands that skip git's hooks or commit signing (`--no-verify` and similar) | yes | yes | `orch-guard` |
@@ -105,7 +105,6 @@ block of `.claude/settings.json`.
 | `orch-verify-gate.sh` | The completion check ([what it does](../README.md#what-happens-by-default)) | yes | yes | `orch-verify-gate` |
 | `subagent-stop.sh` | Checks that a helper agent's report has the expected shape | yes | yes | `orch-subagent-stop` |
 | `orch-retry-cap.sh` | Warns when the same action repeats three times in a row | yes | yes | `orch-retry-cap` |
-| `orch-cadence-stop.sh` | Checks the cadence lock at the end of each turn, in cadence projects only | yes | no | `orch-cadence-stop` |
 | `orch-task-cleanup.sh` | Removes temporary files of finished tasks | yes | yes | `orch-task-cleanup` |
 | `orch-stop.sh` | Deletes old trash and cached research | yes | no | `orch-stop` |
 | `skill-telemetry.sh` | Records skill use locally | no (`ORCH_TELEMETRY=1`) | — | `orch-skill-telemetry` |
@@ -134,9 +133,7 @@ export ORCH_ALLOW_DESTRUCTIVE_GIT=1
 ```
 
 Putting it in front of the git command itself does not work. The
-`--no-verify` guard's switch is `ORCH_ALLOW_NO_VERIFY=1`. The Codex file guard
-has no switch; a locked file changes only by
-[a ruling](cadence.md#changing-the-rules).
+`--no-verify` guard's switch is `ORCH_ALLOW_NO_VERIFY=1`.
 
 ### Other settings
 
@@ -144,7 +141,6 @@ has no switch; a locked file changes only by
 |---|---|
 | `ORCH_CONTEXT_HANDOFF_TOKENS` | The handoff reminder fires once when the conversation passes this many tokens. Default `950000`, a fixed count sized for a 1M-token window: with a smaller window (for example 200k) it never fires unless you lower it, e.g. to `180000` |
 | `ORCH_RETRY_CAP=0` | Turns off the repeat breaker. `ORCH_RETRY_CAP_N` sets how many repeats count (default 3) |
-| `ORCH_STRICT_CADENCE_LOCK=1` | Lets the end-of-turn lock check block, once per session |
 | `ORCH_SESSION_MAX_CHARS` | Cap on the text added at session start (default 8000) |
 | `ORCH_TELEMETRY=1` | Records skill use in `~/.llm-orchestrator/telemetry/` |
 | `ORCH_HOME` | Where the plugin keeps its files (default `~/.llm-orchestrator`) |

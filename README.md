@@ -79,7 +79,7 @@ Before changing code or tests, the assistant reads the project's rulebook (`docs
 - **Standard** — a change in behaviour with real edge cases. Adds one independent review.
 - **Full** — a change that touches several systems, is hard to undo, or changes how checks or security work. Adds a reviewed spec, two independent reviews, fixes, and a final check by someone other than the writer.
 
-The rulebook and config are protected by a lock with two layers: Claude Code deny rules stop the assistant editing them, and a git hook refuses a commit that changes them without a ruling (a numbered change you approve, written into the rulebook). Setup, changing the rules and what the lock cannot stop: [The cadence](./docs/cadence.md). What the design rests on, with sources: [docs/cadence-evidence.md](./docs/cadence-evidence.md).
+The rulebook and config change when you say so in the conversation: the assistant edits the file, records a numbered ruling with your words, and commits it alone. Setup and changing the rules: [The cadence](./docs/cadence.md). What the design rests on, with sources: [docs/cadence-evidence.md](./docs/cadence-evidence.md).
 
 ## Where to go next
 

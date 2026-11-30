@@ -3,8 +3,8 @@
 #
 # TWO OBLIGATIONS, PULLING OPPOSITE WAYS.
 #
-#   1. In cadence mode the session must OPEN with the verdict: whether the lock
-#      still matches the tree, which ruling the laws are on, and an 8-character
+#   1. In cadence mode the session must OPEN with the cadence line: which
+#      ruling the laws are on (or the configuration error), and an 8-character
 #      hash of the guard scripts so a swapped guard is visible. It has to appear
 #      on the startup path AND on the post-compaction path AND when the compact
 #      path falls through under the minimal profile — and it has to survive the
@@ -41,8 +41,7 @@ skip_suite() { # <suite-name> <reason>
 }
 
 command -v python3 >/dev/null 2>&1 || skip_suite test-cadence-session-start 'python3 unavailable'
-CHECK="${ROOT}/skills/cadence/scripts/orch-cadence-check.sh"
-[[ -f "$CHECK" ]] || skip_suite test-cadence-session-start 'the cadence check script is not in this tree'
+
 
 TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
@@ -130,7 +129,7 @@ rc=$(run_hook "$HOOK" "$PROJ" "$STARTUP")
 C=$(ctx)
 [[ "$rc" == "0" ]] && ok "startup exits 0" || fail "startup exits 0" "exit $rc"
 case "$C" in
-  "cadence: LAWS.md (ruling 3) · lock UNARMED · guards: "*) ok "startup opens with the verdict and the guard hash" ;;
+  "cadence: LAWS.md (ruling 3) · guards: "*) ok "startup opens with the verdict and the guard hash" ;;
   *) fail "startup opens with the verdict and the guard hash" "context starts: $(printf '%s' "$C" | head -1)" ;;
 esac
 case "$C" in
@@ -180,67 +179,31 @@ run_hook "$HOOK" "$PLAIN" "$STARTUP" CLAUDE_PLUGIN_ROOT="$EMPTY_ROOT" >/dev/null
   || fail "an empty meta body outside cadence mode still prints nothing" "printed: $(head -c 120 "$OUT")"
 
 # =============================================================================
-printf '%s== the snapshot the stop hook reads ==%s\n' "$DIM" "$RESET"
+printf '%s== no lock is read or reported ==%s\n' "$DIM" "$RESET"
 # =============================================================================
+# The rule seal was removed: an old manifest or hook copy left in a project
+# changes nothing about the line, and no snapshot is written for a stop hook.
 rm -rf "$ORCH_HOME/state"
-run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
-SNAP=$(ls "$ORCH_HOME"/state/cadence-snapshot.* 2>/dev/null | head -1)
-if [[ -n "$SNAP" ]]; then
-  ok "a snapshot is written for this project"
-  grep -q 'UNARMED' "$SNAP" && ok "the snapshot records the unarmed state" \
-    || fail "the snapshot records the unarmed state" "content: $(head -2 "$SNAP" | tr '\n' ' ')"
-else
-  fail "a snapshot is written for this project" "nothing under $ORCH_HOME/state"
-  fail "the snapshot records the unarmed state" "no snapshot"
-fi
-
-bash "$CHECK" --root "$PROJ" --lock >/dev/null 2>&1
-rm -rf "$ORCH_HOME/state"
-run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
-C=$(ctx)
-case "$C" in "cadence: LAWS.md (ruling 3) · lock OK"*) ok "a locked project reports lock OK" ;;
-  *) fail "a locked project reports lock OK" "context: $(printf '%s' "$C" | head -1)" ;;
-esac
-SNAP=$(ls "$ORCH_HOME"/state/cadence-snapshot.* 2>/dev/null | head -1)
-[[ -n "$SNAP" ]] && grep -qx 'OK' "$SNAP" && ok "the snapshot of a clean lock is OK" \
-  || fail "the snapshot of a clean lock is OK" "content: $(head -2 "${SNAP:-/dev/null}" | tr '\n' ' ')"
-
-printf '\nRuling 4 — appended without a ruling.\n' >> "$PROJ/docs/llm-orchestrator/LAWS.md"
-rm -rf "$ORCH_HOME/state"
-run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
-C=$(ctx)
-case "$C" in *"lock CHANGED"*) ok "an edited law is reported as CHANGED" ;;
-  *) fail "an edited law is reported as CHANGED" "context: $(printf '%s' "$C" | head -1)" ;;
-esac
-SNAP=$(ls "$ORCH_HOME"/state/cadence-snapshot.* 2>/dev/null | head -1)
-[[ -n "$SNAP" ]] && grep -qx 'docs/llm-orchestrator/LAWS.md' "$SNAP" \
-  && ok "the snapshot names the changed path, one per line" \
-  || fail "the snapshot names the changed path, one per line" "content: $(tr '\n' ' ' < "${SNAP:-/dev/null}")"
-
-# =============================================================================
-printf '%s== the drifting .githooks copy, and a missing helper ==%s\n' "$DIM" "$RESET"
-# =============================================================================
 mkdir -p "$PROJ/.githooks"
-cp "$CHECK" "$PROJ/.githooks/orch-cadence-check.sh"
+printf 'deadbeef  docs/llm-orchestrator/LAWS.md\n' > "$PROJ/docs/llm-orchestrator/LOCK.sha256"
+printf '#!/bin/sh\n' > "$PROJ/.githooks/orch-cadence-check.sh"
 run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
 C=$(ctx)
-case "$C" in *"hook copy differs"*) fail "an identical .githooks copy is not reported as drift" "reported drift" ;;
-  *) ok "an identical .githooks copy is not reported as drift" ;;
+case "$(printf '%s' "$C" | head -1)" in
+  *lock*|*"hook copy"*|*"check script"*) fail "a leftover manifest is not reported" "line: $(printf '%s' "$C" | head -1)" ;;
+  "cadence: LAWS.md (ruling 3) · guards: "*) ok "a leftover manifest is not reported" ;;
+  *) fail "a leftover manifest is not reported" "line: $(printf '%s' "$C" | head -1)" ;;
 esac
-printf '\n# drifted\n' >> "$PROJ/.githooks/orch-cadence-check.sh"
-run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
-C=$(ctx)
-case "$C" in *"hook copy differs"*) ok "a drifted .githooks copy is reported" ;;
-  *) fail "a drifted .githooks copy is reported" "context: $(printf '%s' "$C" | head -1)" ;;
-esac
-rm -rf "$PROJ/.githooks"
+ls "$ORCH_HOME"/state/cadence-snapshot.* >/dev/null 2>&1 && fail "no lock snapshot is written" "found one" \
+  || ok "no lock snapshot is written"
+rm -rf "$PROJ/.githooks" "$PROJ/docs/llm-orchestrator/LOCK.sha256"
 
-LONELY="$TMP/lonely/scripts/hooks"; mkdir -p "$LONELY"
-cp "$HOOK" "$LONELY/session-start.sh"
-run_hook "$LONELY/session-start.sh" "$PROJ" "$STARTUP" >/dev/null
+BADCFG="$TMP/badcfg"; mkproj "$BADCFG"; mkdir -p "$BADCFG/docs/llm-orchestrator"
+printf '{"enabled": true, "workflow": "legacy"}\n' > "$BADCFG/docs/llm-orchestrator/cadence.json"
+run_hook "$HOOK" "$BADCFG" "$STARTUP" >/dev/null
 C=$(ctx)
-case "$C" in "cadence: check script missing at "*) ok "a missing check script is said out loud" ;;
-  *) fail "a missing check script is said out loud" "context: $(printf '%s' "$C" | head -1)" ;;
+case "$C" in 'cadence: docs/llm-orchestrator/cadence.json needs "workflow": "proportional"'*) ok "a bad workflow opens the session with the one-line fix" ;;
+  *) fail "a bad workflow opens the session with the one-line fix" "context: $(printf '%s' "$C" | head -1)" ;;
 esac
 
 # =============================================================================

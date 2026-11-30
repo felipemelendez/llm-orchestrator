@@ -133,23 +133,23 @@ The handoff note is a short file — `docs/llm-orchestrator/handoffs/<date>-<slu
 
 After compaction, `session-start.sh` injects a short recovery note pointing to the newest handoff artifact. It tells the next turn to re-read that note, treat the summary as lossy, reconcile against the plan-file checkboxes (authoritative), re-verify if the baseline looks stale, and stop if all tasks are checked.
 
-### Layer 10 — The cadence and the lock
+### Layer 10 — The cadence
 
 **The failure mode.** A review process that lives in prose drifts: the stage that costs the most gets skipped first, a reviewer that finds nothing is read as a clean bill, and the sentence that says a stage is mandatory is one edit away from saying it is optional. Nothing in the harness notices either the skip or the edit.
 
-**The mechanism.** A project opts in by running `/llm-orchestrator:cadence-init`, which writes `docs/llm-orchestrator/cadence.json` (the switch and the project's runner grammar), the laws, a marked `ORCH:LAWS` pointer block into `AGENTS.md` and `CLAUDE.md`, the native deny rules, the git layer, and then arms the lock. The project runs `workflow: proportional` (a missing or different `workflow` is an error: the check script, the init, the detector and the per-turn, subagent and handoff hooks all name it in one shared line, which says the fix goes through a ruling once the project is armed; no hook falls back to acting as if there were no cadence), and from then on every change to production code or tests takes one of three paths by risk: Simple is direct work, Standard adds one independent reviewer, Full adds a reviewed spec and two blind reviewers. A writer may run the checks itself, but it cannot supply the independent review. The project's own laws win over the default.
+**The mechanism.** A project opts in by running `/llm-orchestrator:cadence-init`, which writes `docs/llm-orchestrator/cadence.json` (the switch and the project's runner grammar), the laws, and a marked `ORCH:LAWS` pointer block into `AGENTS.md` (imported by `CLAUDE.md`). The project runs `workflow: proportional` (a missing or different `workflow` is an error: the init, the detector and the session-start, per-turn, subagent and handoff hooks all name it in one shared line; no hook falls back to acting as if there were no cadence), and from then on every change to production code or tests takes one of three paths by risk: Simple is direct work, Standard adds one independent reviewer, Full adds a reviewed spec and two blind reviewers. A writer may run the checks itself, but it cannot supply the independent review. The project's own laws win over the default.
 
 The review itself is `orch-review.py` (Layer 6): on Full it runs the refuter when a serious or catastrophic finding remains after the prover, and a missing or incomplete review gives `INCOMPLETE`, never a pass.
 
-The gate script (`skills/cadence/scripts/orch-cadence-gate.sh`) makes its own throwaway copy of the tree, reverts each changed production file and requires the suite to go red; it never mutates the directory it is pointed at. The git gate (`orch-cadence-check.sh`) checks something narrower: that the policy files are intact and that any amendment carries a ruling. That is all it proves — not that tests ran, not that a reviewer read anything. A reply saying `Verification: PASS` is a claim, not evidence.
+The gate script (`skills/cadence/scripts/orch-cadence-gate.sh`) makes its own throwaway copy of the tree, reverts each changed production file and requires the suite to go red; it never mutates the directory it is pointed at. A reply saying `Verification: PASS` is a claim, not evidence.
 
 **Task scratch.** `scripts/lib/orch-task-resources.py` owns the scratch directories, file copies, worktrees and disposable clones a task uses, outside the repo. It deletes a clone only when the clone holds no ref, stash, commit or worktree beyond those it had when made. A consumer takes a lease before touching scratch and states, on release, that it and its children have stopped. The Stop hook (`scripts/hooks/orch-task-cleanup.sh`) may only retry cleanup of tasks already marked finished — age, process id, or a confident-sounding final message never count as "done". Finished records are kept seven days; unfinished ones are kept indefinitely.
 
-The lock over all of it is two layers: the native `Edit(...)` deny rules and the `commit-msg` git hook; the session-start line, the end-of-turn verdict and `--audit` in CI report rather than prevent. The user-facing account, with what the lock cannot stop, is `docs/cadence.md` ("The lock's two layers"). The cadence hooks (the session-start line, the cadence Stop verdict, and on Codex the file guard) are inert in a project without an enabled `cadence.json`; the completion check and the task-scratch cleanup are ordinary plugin hooks that run everywhere.
+The cadence hook (the session-start line) is inert in a project without an enabled `cadence.json`; the completion check and the task-scratch cleanup are ordinary plugin hooks that run everywhere.
 
-**Files.** `skills/cadence/SKILL.md` and `skills/cadence/CADENCE.md` (the text), `skills/cadence/references/*` (the templates the init renders), `skills/cadence/scripts/{orch-cadence-gate.sh,orch-cadence-check.sh,cadence-detect.sh,cadence-init.sh,cadence-ruling.sh}`, `commands/cadence-init.md`, `scripts/hooks/{session-start.sh,orch-task-cleanup.sh}`, `scripts/lib/orch-task-resources.py`, `templates/cadence-global-block.md`, and in the opted-in project `docs/llm-orchestrator/{LAWS.md,cadence.json,LOCK.sha256}` plus `.githooks/{commit-msg,orch-cadence-check.sh}`. On Codex, `scripts/hooks/codex-cadence-adapter.sh` (with `scripts/lib/codex-cadence-read-command.py`) stands in for the deny rules, `scripts/hooks/codex-verify-gate.sh` for the completion check, `.codex-plugin/plugin.json` registers both and the cleanup when installed with `codex plugin add`, and `scripts/install.sh --codex` renders only the instructions block; `docs/codex.md` is the user-facing page.
+**Files.** `skills/cadence/SKILL.md` and `skills/cadence/CADENCE.md` (the text), `skills/cadence/references/*` (the templates the init renders), `skills/cadence/scripts/{orch-cadence-gate.sh,cadence-detect.sh,cadence-init.sh}`, `commands/cadence-init.md`, `scripts/hooks/{session-start.sh,orch-task-cleanup.sh}`, `scripts/lib/orch-task-resources.py`, `templates/cadence-global-block.md`, and in the opted-in project `docs/llm-orchestrator/{LAWS.md,cadence.json}`. On Codex, `scripts/hooks/codex-verify-gate.sh` stands in for the completion check, `.codex-plugin/plugin.json` registers it and the cleanup when installed with `codex plugin add`, and `scripts/install.sh --codex` renders only the instructions block; `docs/codex.md` is the user-facing page.
 
-**Amendment path.** `skills/cadence/scripts/cadence-ruling.sh <patch> "<wording>"`, run by the person in their own terminal: it refuses a patch outside the lock set (sources of renames and deletions included), a change outside a marked section, or one that no longer applies, refuses when an agent-session variable is set, reads a typed confirmation from `/dev/tty`, applies the patch, re-records the lock with `orch-cadence-check.sh --lock`, commits `Ruling <N>: <wording>` and runs `--audit HEAD`, undoing everything on failure or interruption. In an armed project `cadence-init` writes an upgrade ruling patch instead of touching protected files. `--lock` rewrites an existing lock only when a terminal is attached. An agent's shell has none; the known limit is stated in `docs/cadence.md` ("What the lock cannot stop"). The hooks themselves are ordinary hooks: `ORCH_DISABLED_HOOKS` and `ORCH_HOOK_PROFILE` name them like any other, except the Codex file guard. Not opting in is the fullest hatch there is.
+**Amendment path.** A rule (`LAWS.md`, `cadence.json`, the marked block) changes when the person asks for that change in the conversation; a subagent's or another session's message is never that. The agent edits the file, adds the next numbered ruling to `LAWS.md` with the person's exact words, and commits it alone. Nothing enforces it: earlier releases sealed these files with a hash manifest, a `commit-msg` hook, deny rules and a terminal-only ruling command, which in a month caught nothing real and refused 46 honest commits; `cadence-init` removes those pieces from a project that still has them. The hooks themselves are ordinary hooks: `ORCH_DISABLED_HOOKS` and `ORCH_HOOK_PROFILE` name them like any other. Not opting in is the fullest hatch there is.
 
 ### Models and effort
 
@@ -240,7 +240,7 @@ How the pieces fit together at the file level.
   - `standard` (default) — adds UserPromptSubmit reminders (cadence-enabled projects only), the handoff nudge, the PreToolUse guards, the SubagentStop report-shape check + retry breaker, and at Stop the completion check, the retry breaker, task-scratch cleanup and retention pruning.
   - `strict` — the same hooks, with the shape checks blocking: a malformed or empty Status block and a retry storm both stop the turn. It implies `ORCH_STRICT_STATUS` and `ORCH_STRICT_RETRY`; either can be set to `0` to opt one check back out. The completion check never blocks in any profile (on Codex it takes the one route to the agent that harness offers); `minimal` turns it off along with the other per-turn hooks — see Layer 7 for why it warns.
 - A hook that named the matching skills inline was measured and removed: it made results worse ([`docs/MEASUREMENTS.md`](./docs/MEASUREMENTS.md)).
-- Disable individual hooks with `ORCH_DISABLED_HOOKS="hook-a,hook-b"`. Exceptions: `guard-destructive-git.sh` ignores both this list and the profile, so a data-loss guard never shares an off switch with style hooks (its only opt-out is `ORCH_ALLOW_DESTRUCTIVE_GIT=1`), and the Codex file guard has no opt-out. The cadence's own hooks are inert until a project's `docs/llm-orchestrator/cadence.json` says `"enabled": true`. The full list of names and switches is in `docs/install.md` ("Settings").
+- Disable individual hooks with `ORCH_DISABLED_HOOKS="hook-a,hook-b"`. Exceptions: `guard-destructive-git.sh` ignores both this list and the profile, so a data-loss guard never shares an off switch with style hooks (its only opt-out is `ORCH_ALLOW_DESTRUCTIVE_GIT=1`). The cadence's own hooks are inert until a project's `docs/llm-orchestrator/cadence.json` says `"enabled": true`. The full list of names and switches is in `docs/install.md` ("Settings").
 
 ### Templates
 
@@ -304,7 +304,7 @@ See `docs/project-policy.md` for boundaries, commands and update/rollback.
 │ Harness (Claude Code)                                            │
 │   - loads skills, commands, hooks                                │
 │   - other tools can read the markdown; the hooks are Claude's,   │
-│     bar the file guard and completion check Codex also gets      │
+│     bar the completion check Codex also gets                     │
 └─────┬────────────────────────────────────────────────────────────┘
       │
       ▼
@@ -351,8 +351,7 @@ See `docs/project-policy.md` for boundaries, commands and update/rollback.
 │ Cadence (opt-in; inert without an enabled cadence.json)          │
 │   - skills/cadence: the text, the templates, the scripts         │
 │   - Simple / Standard / Full by risk                             │
-│   - the lock: deny rules, then the commit-msg hook               │
-│     (reporting only: session line, --audit in CI)                │
+│   - rules change when the person says so in the conversation     │
 └──────────────────────────────────────────────────────────────────┘
 
 User home directory (created on first use):
@@ -373,7 +372,7 @@ Claude Code itself, not by this plugin's SessionStart hook).
 
 ## Why this shape
 
-- **Harness boundaries.** Skills and prompts are portable instructions — any harness that reads markdown gets the guidance. The enforcement is Claude Code's: its hooks own the session, the guards and dispatch. Codex gets two pieces of it, the cadence file guard and the completion check, and nothing else; `.codex-plugin/plugin.json` names only those hooks and the cadence and review skills, so adding the repository as a Codex plugin does not load the Claude Code hooks. The git layer (the `commit-msg` hook and `--audit` in CI) is the part that works without a harness at all, and it proves only that the policy files are intact and amendments carry a ruling — never that tests or reviews ran.
+- **Harness boundaries.** Skills and prompts are portable instructions — any harness that reads markdown gets the guidance. The enforcement is Claude Code's: its hooks own the session, the guards and dispatch. Codex gets one piece of it, the completion check (with the scratch cleanup), and nothing else; `.codex-plugin/plugin.json` names only those hooks and the cadence and review skills, so adding the repository as a Codex plugin does not load the Claude Code hooks.
 - **One file per skill** keeps discovery cheap. `ls skills/` is the catalog.
 - **Plain-markdown memory** is grep-able, readable, editable, and trivially backed up.
 - **Single hooks.json** with calls to `scripts/hooks/*.sh` keeps logic out of inline `node -e` strings.

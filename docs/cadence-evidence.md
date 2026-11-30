@@ -1,6 +1,6 @@
 # The cadence: what it rests on
 
-The cadence and its lock rely on facts about Claude Code and Codex: what a deny
+The cadence relies on facts about Claude Code and Codex: what a deny
 rule covers, what a hook receives, where a skill is found. This page lists each
 fact, whether it was confirmed, and where from, so you can check the source
 yourself. Each was read in the vendor's documentation or source, or run on a
@@ -31,7 +31,7 @@ Whether the process itself helps is a different question; that is recorded in
 | A subagent with `isolation: worktree` gets a worktree branched from the remote default branch, not the current `HEAD`, unless `worktree.baseRef: "head"` is set; with `"head"` it gets committed work only; uncommitted changes and untracked files are not carried, except gitignored files listed in `.worktreeinclude` | VERIFIED, 2026-09-25, Claude Code 2.1.282: read in the docs, then run in a scratch repository with `main` pushed to a remote and one extra commit plus an untracked file on a local branch. The default run started at the remote `main` commit; with `"head"` it started at the local commit, without the untracked file — the reason the plugin cuts writer worktrees itself. With no remote default branch (no remote, or no cached or fetchable `origin/HEAD`) the default falls back to the local `HEAD`; a `.worktreeinclude` file copies the gitignored files it lists into native worktrees, and nothing else uncommitted | <https://code.claude.com/docs/en/worktrees> · <https://code.claude.com/docs/en/sub-agents> |
 | A plugin's `settings.json` applies only `agent` and `subagentStatusLine`; any other key is dropped at load, so a plugin cannot set `worktree.baseRef` | VERIFIED, 2026-09-25: read in the docs, then a test plugin loaded with `--plugin-dir` whose `settings.json` set `worktree.baseRef: "head"`; the subagent's worktree still started at the remote `main` commit | <https://code.claude.com/docs/en/plugins-reference> |
 | Codex reads `.codex-plugin/plugin.json` before `.claude-plugin/plugin.json`; a manifest with no `hooks` entry loads `hooks/hooks.json`, and plugin hook commands get `${PLUGIN_ROOT}` (and `${CLAUDE_PLUGIN_ROOT}`) replaced by the installed copy's path | VERIFIED, 2026-09-25, Codex 0.157.0 (`codex plugin add` from a scratch `CODEX_HOME`, then the app server's `hooks/list`; `codex-rs/core-plugins/src/loader.rs` at `rust-v0.157.0`) — the reason `.codex-plugin/plugin.json` names the three Codex hooks inline | <https://learn.chatgpt.com/docs/hooks> |
-| Codex protects `.agents/`, `.codex/` and `.git` as read-only inside a writable root, recursively. A permission profile in `~/.codex/config.toml` can also make a single file `read` or `deny`, enforced by the OS sandbox for writes, renames and deletes; Full access removes it | VERIFIED, 2026-09-25, Codex 0.157.0 (`codex sandbox -P` in a scratch `CODEX_HOME`) — the setup does not write `config.toml`, so the git layer and the file guard stay the cross-tool protection | <https://learn.chatgpt.com/docs/agent-approvals-security> · <https://learn.chatgpt.com/docs/permissions> |
+| Codex protects `.agents/`, `.codex/` and `.git` as read-only inside a writable root, recursively. A permission profile in `~/.codex/config.toml` can also make a single file `read` or `deny`, enforced by the OS sandbox for writes, renames and deletes; Full access removes it | VERIFIED, 2026-09-25, Codex 0.157.0 (`codex sandbox -P` in a scratch `CODEX_HOME`) — the setup does not write `config.toml` | <https://learn.chatgpt.com/docs/agent-approvals-security> · <https://learn.chatgpt.com/docs/permissions> |
 | A Codex `Stop` hook receives `session_id`, `turn_id`, `transcript_path` (nullable), `cwd`, `model`, `permission_mode`, `stop_hook_active` and `last_assistant_message` (nullable) | VERIFIED, read 2026-09-22 (`StopCommandInput`, codex-rs/hooks/src/schema.rs, Codex 0.155.1) | <https://github.com/openai/codex/blob/main/codex-rs/hooks/src/schema.rs> |
 | A Codex `Stop` hook's output is `continue`, `stopReason`, `suppressOutput`, `systemMessage`, `decision` and `reason` — no `hookSpecificOutput.additionalContext`; `systemMessage` is a warning in the person's UI, and `decision: block` does not reject the turn but continues it with `reason` as the agent's next prompt | VERIFIED, read 2026-09-22 — the reason the Codex completion check sends the agent back once instead of warning the person | <https://learn.chatgpt.com/docs/hooks> · <https://github.com/openai/codex/blob/main/codex-rs/hooks/src/schema.rs> |
 | The Codex session log is a rollout JSONL under `~/.codex/sessions/`. Codex 0.147.0 and later write an `item_completed` / `CommandExecution` record for every command, with the argv, the exit code and the turn, only when the thread's `history_mode` is `paginated`. In `legacy` history, and before 0.147.0, only a direct `exec_command` call leaves a record: its output header (`Process exited with code N`). A command run inside a code-mode `exec` script in legacy history leaves no record Codex wrote. The docs call the transcript format unstable | VERIFIED 2026-09-25: `codex-rs/rollout/src/policy.rs` and `codex-rs/core/src/tools/context.rs` at `rust-v0.157.0`, and real session logs from Codex 0.146.0, 0.147.0, 0.154.0-alpha and 0.157.0. The check reads both records and nothing the agent wrote; a code-mode turn in a log with no command record is not judged, rather than sent back | <https://learn.chatgpt.com/docs/hooks>, <https://github.com/openai/codex/blob/rust-v0.157.0/codex-rs/rollout/src/policy.rs> and `~/.codex/sessions` |
@@ -45,13 +45,16 @@ Whether the process itself helps is a different question; that is recorded in
   completion check is registered on `Stop` only.
 - **Whether a Codex `PreToolUse` hook fires inside a Codex subagent.** The docs
   name only `Interrupt` and `SessionEnd` as not running for subagents, so it is
-  implied by an exception list and never stated. Treat the git layer as the
-  enforcement there and the Codex hook as a convenience on a trusted project.
+  implied by an exception list and never stated. Treat the Codex hook as a convenience on a trusted project.
 - **Whether a Codex hook matcher can select on a patch's target path.** No path
   field is documented on the payload — only `tool_input.command` — so the adapter
   scans the patch text instead of matching a path.
 
 ## The live check of the deny rules
+
+Kept as a record. The lock these rules belonged to was removed (see
+[If your project has the old rule seal](cadence.md#if-your-project-has-the-old-rule-seal));
+the facts about deny rules still hold.
 
 The claim that matters most is the one the lock's first layer rests on, so it was
 executed rather than only read. Recorded 2026-09-06, Claude Code 2.1.263.
@@ -89,8 +92,3 @@ and it remains unmeasured.
 deny rules, try one Edit, one redirection and one `cp` at a locked path, and
 confirm a control edit elsewhere still goes through. Vendor behaviour moves, and
 this layer is the only one that stops anything before the fact.
-
-## The boundary
-
-What the lock stops and what it cannot is stated once, in
-[What the lock cannot stop](cadence.md#what-the-lock-cannot-stop).

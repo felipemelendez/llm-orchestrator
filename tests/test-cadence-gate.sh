@@ -128,7 +128,7 @@ EOS
   "comment_prefixes": ["#"],
   "positive_control": { "file_ext": ".js", "snippet": "# POSITIVE_CONTROL injected", "expect_marker": "control error" },
   "wait_patterns": [], "wait_timeout_s": 5,
-  "scratch_dir": "$TMP/scratch", "refuse_paths": [], "lock_extra": [], "install_cmd": "" }
+  "scratch_dir": "$TMP/scratch", "refuse_paths": [], "install_cmd": "" }
 EOS
   ( cd "$d" && git init -q . && git "${GIT_ID[@]}" add -A && git "${GIT_ID[@]}" commit -qm base ) >/dev/null 2>&1
   # the working-tree delta the gate is asked to grade
@@ -402,7 +402,7 @@ python3 -m json.tool "$TMP/proposal.json" >/dev/null 2>&1 && ok "the proposal is
 MISSING=""
 for k in schema enabled workflow runner typecheck_cmd unused_cmd src_roots prod_globs test_globs \
          import_patterns export_pattern comment_prefixes positive_control wait_patterns wait_timeout_s \
-         scratch_dir refuse_paths lock_extra install_cmd; do
+         scratch_dir refuse_paths install_cmd; do
   grep -q "\"$k\"" "$TMP/proposal.json" || MISSING="$MISSING $k"
 done
 [[ -z "$MISSING" ]] && ok "every cadence.json key is present in the proposal" || fail "detect keys" "missing:$MISSING"
@@ -421,7 +421,7 @@ for WV in none legacy; do
   else printf '{ "enabled": true, "workflow": "legacy" }\n' > "$DW/docs/llm-orchestrator/cadence.json"; fi
   bash "$DETECT" --root "$DW" > "$TMP/dw.json" 2>"$TMP/dw.err"; RC=$?
   if [[ "$RC" == "0" ]] && python3 -m json.tool "$TMP/dw.json" >/dev/null 2>&1 \
-     && grep -qF 'needs "workflow": "proportional"' "$TMP/dw.err" && grep -qF 'cadence-ruling.sh' "$TMP/dw.err"; then
+     && grep -qF 'needs "workflow": "proportional"' "$TMP/dw.err"; then
     ok "existing workflow $WV: the proposal still prints, and stderr names the existing file's error"
   else fail "detect existing workflow $WV" "rc=$RC err=$(cat "$TMP/dw.err")"; fi
 done

@@ -254,7 +254,9 @@ file, a config, a settings file or a hook it had not been asked to touch**. What
 the records did hold was one accidental clobber by a mutated script, caught by a
 seat's own before-and-after hashes rather than by any guard, and drift in the
 wording of the rules themselves, which a reader catches and a command parser
-cannot. The guard was removed and the lock became two layers. The lesson is not
+cannot. The guard was removed and the lock became two layers; the lock itself was
+removed later, after a month in which it caught nothing real and refused 46
+honest commits. The lesson is not
 that locks are useless; it is that a mechanism should be sized to a measured
 threat, and this one never was.
 

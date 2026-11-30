@@ -653,9 +653,7 @@ if CODEX_VERSION=$("$CODEX_BIN" --version 2>/dev/null) && [[ "$CODEX_VERSION" ==
     env HOME="$1" CODEX_HOME="$1/.codex" "$CODEX_BIN" plugin marketplace add "$ROOT" >/dev/null 2>&1 \
       && env HOME="$1" CODEX_HOME="$1/.codex" "$CODEX_BIN" plugin add llm-orchestrator@llm-orchestrator >/dev/null 2>&1
   }
-  WANT="hook preToolUse Bash plugin codex-cadence-adapter.sh
-hook preToolUse apply_patch plugin codex-cadence-adapter.sh
-hook stop None plugin codex-verify-gate.sh
+  WANT="hook stop None plugin codex-verify-gate.sh
 hook stop None plugin orch-task-cleanup.sh
 skill llm-orchestrator:cadence
 skill llm-orchestrator:requesting-code-review"

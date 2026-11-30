@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Drift test: the cadence's names must be spelled the same everywhere they appear.
 #
-# The cadence is described in four places that no compiler relates — the skill
-# (SKILL.md / CADENCE.md), the README, docs/cadence.md, and the check script's
-# own --help — and a mode or a file renamed in one of them reads as correct
-# until someone types it. This suite pins the spellings, both directions where
-# it can: every mode the script's usage line advertises must appear in the
-# skill's text, and the heading the init prints a reader toward must exist.
+# The cadence is described in places no compiler relates — the skill (SKILL.md /
+# CADENCE.md), the README, docs/cadence.md and the command file — and a name
+# changed in one of them reads as correct until someone types it. This suite
+# pins the spellings, and that the removed rule seal is not described as live.
 #
 # Scope note, stated because a silent exclusion reads as coverage: the
 # deleted-guard scan below covers the SHIPPED surface (scripts, hooks, skills,
@@ -23,46 +21,56 @@ SKILL="$ROOT/skills/cadence/SKILL.md"
 FULL="$ROOT/skills/cadence/CADENCE.md"
 README="$ROOT/README.md"
 INSTALL="$ROOT/docs/cadence.md"
-CHECK="$ROOT/skills/cadence/scripts/orch-cadence-check.sh"
 INIT="$ROOT/skills/cadence/scripts/cadence-init.sh"
-LOCK_HEADING="The lock's two layers"
 
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; }
 fail() { FAIL=$((FAIL+1)); printf '  FAIL %s — %s\n' "$1" "$2"; }
 has()  { grep -qF -- "$2" "$1" 2>/dev/null; }
 
-for f in "$SKILL" "$FULL" "$README" "$INSTALL" "$CHECK" "$INIT"; do
+for f in "$SKILL" "$FULL" "$README" "$INSTALL" "$INIT"; do
   [ -f "$f" ] || { printf 'FAIL: missing %s\n' "$f"; exit 1; }
 done
 
-printf '\n== The check script'"'"'s modes ==\n'
-USAGE="$(bash "$CHECK" --help 2>&1 | head -1)"
-for m in --verdict --lock --commit-msg --audit --version; do
-  case "$USAGE" in
-    *"$m"*) ok "$m is in the usage line" ;;
-    *)      fail "$m in the usage line" "--help does not advertise it: $USAGE" ;;
+printf '\n== The rule files, and the one rule about changing them ==\n'
+for n in "docs/llm-orchestrator/LAWS.md" "cadence.json" "ORCH:LAWS:START"; do
+  has "$FULL" "$n" && ok "$n in CADENCE.md" || fail "$n in CADENCE.md" "the skill's text never names it"
+  has "$INSTALL" "$n" && ok "$n in docs/cadence.md" || fail "$n in docs/cadence.md" "the cadence guide never spells it"
+done
+# The rule is stated in the block every session reads and in the LAWS template.
+BLOCK="$ROOT/templates/cadence-global-block.md"
+for f in "$BLOCK" "$ROOT/skills/cadence/references/laws.md"; do
+  flat=$(tr '\n' ' ' < "$f" | tr -s ' ')
+  case "$flat" in
+    *"asks for that change in the conversation"*"another session's message is never that"*)
+      ok "$(basename "$f") states the rule about changing rules" ;;
+    *) fail "$(basename "$f")" "it does not state that a rule changes only when the person asks in the conversation" ;;
   esac
-  if has "$SKILL" "$m" || has "$FULL" "$m"; then
-    ok "$m is named in the skill's text"
-  else
-    fail "$m in the skill's text" "neither SKILL.md nor CADENCE.md names it"
-  fi
 done
-# The two modes a person types by hand belong in the user-facing guide.
-for m in --lock --audit; do
-  has "$INSTALL" "$m" && ok "$m is named in docs/cadence.md" \
-    || fail "$m in docs/cadence.md" "the cadence guide never spells it"
-done
+cmp -s "$BLOCK" "$ROOT/skills/cadence/references/global-block.md" \
+  && ok "the two copies of the block are identical" || fail "the block copies" "templates/ and references/ differ"
 
-printf '\n== The lock set ==\n'
-for n in "docs/llm-orchestrator/LAWS.md" "cadence.json" "LOCK.sha256" \
-         ".githooks/commit-msg" ".githooks/orch-cadence-check.sh"; do
-  if has "$SKILL" "$n" || has "$FULL" "$n"; then ok "$n in the skill's text"
-  else fail "$n in the skill's text" "neither SKILL.md nor CADENCE.md names it"; fi
-  has "$INSTALL" "$n" && ok "$n in docs/cadence.md" \
-    || fail "$n in docs/cadence.md" "the cadence guide never spells it"
+printf '\n== The removed rule seal is not described as live ==\n'
+# The seal (manifest, commit check, end-of-turn check, edit block, ruling
+# command) was removed. Shipped text may name its files only where it tells an
+# old project how they are removed.
+SEAL_RE='cadence-ruling|ORCH_CADENCE_UNLOCK|orch-cadence-stop|ORCH_STRICT_CADENCE_LOCK|--commit-msg <|--audit|check\.sh --lock|lock_extra|codex-cadence-adapter'
+SEAL=$(grep -rInE -- "$SEAL_RE" "$ROOT/skills" "$ROOT/scripts" "$ROOT/commands" "$ROOT/agents" \
+         "$ROOT/templates" "$ROOT/output-styles" "$ROOT/hooks" "$ROOT/README.md" "$ROOT/ARCHITECTURE.md" \
+         "$ROOT/docs/cadence.md" "$ROOT/docs/install.md" "$ROOT/docs/codex.md" 2>/dev/null \
+       | grep -v 'skills/cadence/scripts/cadence-init.sh' \
+       | grep -v 'skills/cadence/scripts/cadence-ruling.sh' \
+       | grep -v 'scripts/lib/codex-old-hooks.py')
+[ -z "$SEAL" ] && ok "no shipped text describes the seal as live" \
+  || fail "seal text" "still written in: $(printf '%s\n' "$SEAL" | cut -d: -f1,2 | tr '\n' ' ')"
+for f in skills/cadence/scripts/orch-cadence-check.sh skills/cadence/references/commit-msg \
+         scripts/hooks/orch-cadence-stop.sh scripts/hooks/codex-cadence-adapter.sh; do
+  [ ! -e "$ROOT/$f" ] && ok "$f is gone" || fail "$f" "the seal's file still ships"
 done
+grep -qF 'orch-cadence-stop' "$ROOT/hooks/hooks.json" && fail "hooks.json" "still wires the end-of-turn lock check" \
+  || ok "hooks.json wires no end-of-turn lock check"
+has "$INSTALL" "LOCK.sha256" && has "$INSTALL" "cadence-init" \
+  && ok "docs/cadence.md says how an old seal is removed" || fail "old seal note" "docs/cadence.md does not say how a project with the old seal gets rid of it"
 
 printf '\n== The signals that force Full ==\n'
 for s in "hard to undo" "cannot be reversed" "concurrency" "shared state" "retries with side effects" \
@@ -97,12 +105,10 @@ FM=$(grep -rIniE 'printed as (your|the) final message' "$ROOT/skills" "$ROOT/age
   || fail "final-message wording" "still written in: $(printf '%s\n' "$FM" | cut -d: -f1,2 | tr '\n' ' ')"
 
 printf '\n== One wording for the workflow error ==\n'
-# The error for a missing or other workflow is written in five places; each must
-# carry the same sentence, and it must say the fix is a ruling once the project
-# is armed (cadence.json is locked then).
-WF_SENTENCE='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line, through a ruling (cadence-ruling.sh) if the project is armed'
-for f in skills/cadence/scripts/orch-cadence-check.sh skills/cadence/scripts/cadence-init.sh \
-         skills/cadence/scripts/cadence-detect.sh \
+# The error for a missing or other workflow is written in four places; each must
+# carry the same sentence.
+WF_SENTENCE='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line'
+for f in skills/cadence/scripts/cadence-init.sh skills/cadence/scripts/cadence-detect.sh \
          scripts/lib/orch-task-resources.py scripts/lib/orch-protocol.sh; do
   has "$ROOT/$f" "$WF_SENTENCE" && ok "$f carries the shared workflow error" \
     || fail "$f workflow error" "it does not carry: $WF_SENTENCE"
@@ -130,11 +136,7 @@ for n in prover.md refuter.md design-simplicity.md security-lens.md; do
     || fail "the $n review brief" "CADENCE.md does not link ../requesting-code-review/references/$n"
 done
 
-printf '\n== Two layers, not three, and no deleted guard ==\n'
-has "$INSTALL" "### $LOCK_HEADING" && ok "docs/cadence.md carries the heading \"$LOCK_HEADING\"" \
-  || fail "the heading \"$LOCK_HEADING\"" "docs/cadence.md has no such section heading"
-has "$README" "two layers" && ok "the README names the lock's two layers" \
-  || fail "the README's two layers" "the cadence section does not say two layers"
+printf '\n== No deleted guard ==\n'
 SHIPPED="$ROOT/scripts $ROOT/hooks $ROOT/skills $ROOT/commands $ROOT/templates $ROOT/docs"
 # docs/llm-orchestrator/scratch/ is git-ignored task scratch, never shipped.
 SCRATCH="^$ROOT/docs/llm-orchestrator/scratch/"
@@ -148,38 +150,6 @@ GONE=$(grep -rlF "guard-cadence-lock" $SHIPPED "$ROOT/README.md" "$ROOT/ARCHITEC
        "$ROOT/CHANGELOG.md" "$ROOT/AGENTS.md" 2>/dev/null | grep -v "$SCRATCH")
 [ -z "$GONE" ] && ok "no shipped file names the deleted shell guard" \
   || fail "the deleted shell guard" "still named in: $GONE"
-
-printf '\n== The init points at headings that exist ==\n'
-# The init prints: ... (see docs/cadence.md, "The lock's two layers"), and
-# the CI step points at "The CI step". Every such pointer must name a heading.
-TIPS=$(grep -F 'docs/cadence.md' "$INIT" | grep -F '"')
-if [ -z "$TIPS" ]; then
-  fail "the init's tip line" "no line in cadence-init.sh points at docs/cadence.md"
-else
-  while IFS= read -r TIP; do
-    TIPH=$(printf '%s\n' "$TIP" | sed -e 's/.*docs\/cadence.md[^"]*\\*"//' -e 's/\\*".*//')
-    if [ -n "$TIPH" ] && grep -qF "# $TIPH" "$INSTALL"; then
-      ok "the init names a heading that exists (\"$TIPH\")"
-    else
-      fail "the init's heading" "cadence-init.sh sends the reader to \"$TIPH\", which docs/cadence.md does not carry as a heading"
-    fi
-  done <<< "$TIPS"
-fi
-
-printf '\n== The CI step is spelled once ==\n'
-CI_STEP=$(grep -oF '.githooks/orch-cadence-check.sh --audit HEAD' "$INSTALL" | head -1)
-if [ -n "$CI_STEP" ]; then
-  ok "docs/cadence.md carries the CI step: $CI_STEP"
-  if grep -qF -- '--audit' "$INIT"; then
-    grep -qF "$CI_STEP" "$INIT" \
-      && ok "the init's recipe spells the CI step the same way" \
-      || fail "the CI step's spelling" "cadence-init.sh mentions --audit but not \"$CI_STEP\""
-  else
-    fail "the init's CI recipe" "docs/cadence.md documents \"$CI_STEP\" but cadence-init.sh prints no --audit step at all, so nobody who follows the init is ever told to run it"
-  fi
-else
-  fail "the CI step" "docs/cadence.md does not carry the one-line --audit step"
-fi
 
 printf '\n== The evidence page is linked and present ==\n'
 [ -f "$ROOT/docs/cadence-evidence.md" ] && ok "docs/cadence-evidence.md exists" \

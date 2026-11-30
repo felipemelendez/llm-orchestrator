@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # cadence-init.sh — turn the cadence on for one project: the law documents, the
-# marked block, the deny rules, the git layer, and the lock over all of them.
+# marked block in AGENTS.md, the CLAUDE.md import and cadence.json.
 #
 # WHAT
 #   cadence-init.sh [--root <dir>] [--config <cadence.json>] [--adopt] [--dry-run]
@@ -11,23 +11,21 @@
 #                      detector's proposal is used as-is.
 #   --adopt            the project already has its own laws. Changes the wording
 #                      of the report and drops the "fill in the placeholders"
-#                      reminder; it changes nothing about what is written,
-#                      because nothing is ever overwritten either way.
+#                      reminder; it changes nothing about what is written.
 #   --dry-run          print the plan and write nothing.
 #
 # WHY
 #   Everything here is an install, and an install that clobbers is worse than no
-#   install: a tool that overwrites a project's LAWS.md while arming the lock on
-#   it has destroyed the one file the lock exists to protect. So every path is
-#   `created` when absent and `kept` when present. A protected file that differs
-#   from the shipped one changes only by a ruling (cadence-ruling.sh).
+#   install. So LAWS.md, its companions and cadence.json are `created` when
+#   absent and `kept` when present. A marked ORCH:LAWS section that is not the
+#   current block is kept too, and named: the block is a rule, and a rule
+#   changes only when the person asks for that.
 #
-#   ORDER MATTERS. A cadence project's protection covers LAWS.md, cadence.json,
-#   LOCK.sha256, .claude/settings.json and .githooks/** from the moment
-#   docs/llm-orchestrator/cadence.json exists with "enabled": true. So
-#   cadence.json is written LAST, after every other file is in place, and the
-#   manifest is written after that. An init that wrote the config first would be
-#   refused by its own enforcement halfway through.
+#   Earlier releases sealed the rule files: a LOCK.sha256 fingerprint, a
+#   commit-msg git hook with its own check script, and Edit(...) deny rules in
+#   .claude/settings.json. That seal is gone. A run of this script on a project
+#   that still has those pieces removes the ones the old init installed, and
+#   nothing else does: there is no migration outside this run.
 #
 #   REFUSALS ARE A PREFLIGHT. Every condition that can stop this script is
 #   checked before the first byte is written, so a refusal never leaves a
@@ -35,18 +33,16 @@
 #
 # EXIT CODES
 #   0  the project is initialized (or the plan printed)
-#   1  a refusal, or --lock failed to arm a project that had no manifest
+#   1  a refusal
 #
 # NOTES
-#   python3 is needed only for the STRUCTURAL merge of an existing
-#   .claude/settings.json and to normalize a --config file; a settings file is
-#   JSON with the operator's own keys in it, and text-editing one is how a
-#   settings file becomes a corrupted settings file. When there is none to merge,
-#   this script needs no interpreter at all. ORCH_CADENCE_PYTHON points at
-#   another one (or at a path that does not exist, to exercise the python-free
-#   path).
-#   This script never runs `git config`: routing a repo's hooks is the person's
-#   decision, so the one-liner is printed, not executed.
+#   python3 normalizes a --config file and removes the old deny rules from an
+#   existing .claude/settings.json; without it the config is copied verbatim
+#   and old deny rules are left in place, with a note. ORCH_CADENCE_PYTHON
+#   points at another interpreter (or at a path that does not exist, to
+#   exercise the python-free path).
+#   This script never runs `git config`: when the old hooks directory is gone it
+#   prints the one line that un-routes it.
 #   Bash 3.2 compatible: no associative arrays, no mapfile, no ${var,,}.  # portable-ok
 
 set -uo pipefail
@@ -55,7 +51,6 @@ export LC_ALL
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REF_DIR="$SCRIPT_DIR/../references"
-CHECK="$SCRIPT_DIR/orch-cadence-check.sh"
 
 LAWS_REL='docs/llm-orchestrator/LAWS.md'
 CFG_REL='docs/llm-orchestrator/cadence.json'
@@ -63,12 +58,6 @@ LOCK_REL='docs/llm-orchestrator/LOCK.sha256'
 SETTINGS_REL='.claude/settings.json'
 SEC_START='<!-- ORCH:LAWS:START -->'
 SEC_END='<!-- ORCH:LAWS:END -->'
-GITIGNORE_REL='.gitignore'
-# The merge copies the operator's own settings file aside before rewriting it.
-# That backup is theirs, not the project's: `git add -A` in the arming commit
-# would otherwise commit a copy of their settings into the repository.
-IGNORE_1='.claude/settings.json.bak'
-IGNORE_2='.claude/settings.json.bak.*'
 
 PY="${ORCH_CADENCE_PYTHON:-python3}"
 
@@ -125,12 +114,6 @@ ROOT_PHYS=$(cd "$ROOT_DIR" && pwd -P) || refuse "" "cannot enter $ROOT_DIR"
 # a hooks-path line printed there is an instruction that cannot be followed.
 IS_GIT=0
 git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1 && IS_GIT=1
-# An armed project has a lock at HEAD. Its protected files are never written
-# here: what differs from this plugin's copies goes into an upgrade ruling patch
-# the person applies with cadence-ruling.sh.
-ARMED=0
-[ "$IS_GIT" = "1" ] && git -C "$ROOT_DIR" cat-file -e "HEAD:docs/llm-orchestrator/LOCK.sha256" 2>/dev/null && ARMED=1
-UPG_FILES=""; UPG_SECTIONS=""; UPG_SETTINGS=0
 
 # Where a write to <path> actually lands: the link chain followed to its end,
 # then the containing directory resolved physically. The one-call GNU flag for
@@ -182,6 +165,8 @@ past() { # <verb> -> its past tense, for the report
     replace) echo replaced ;;
     append)  echo appended ;;
     insert)  echo inserted ;;
+    remove)  echo removed ;;
+    clean)   echo cleaned ;;
     *)       echo "$1" ;;
   esac
 }
@@ -189,15 +174,6 @@ past() { # <verb> -> its past tense, for the report
 emit() { # <verb> <path> [<suffix>]
   if [ "$DRY" = "1" ]; then printf 'would %s %s%s\n' "$1" "$2" "${3:-}"
   else printf '%s %s%s\n' "$(past "$1")" "$2" "${3:-}"; fi
-}
-
-# One line, printed and never written into the project: the deny rules are a
-# permission layer over the agent's own tools, and whether they also reach a
-# command the agent spawns depends on a setting this script does not own. It
-# names both ways to turn that setting on, because a tip that says a second
-# layer exists without saying how to reach it costs the reader the layer.
-print_tip() {
-  echo "tip: Claude Code's sandbox is optional; turn it on with /sandbox in a session or \"sandbox\": {\"enabled\": true} in .claude/settings.json, and the Edit(...) deny rules above also bind every subprocess (see docs/cadence.md, \"The lock's two layers\")"
 }
 
 # The block the cadence writes into AGENTS.md. It lives in templates/ in the
@@ -217,27 +193,23 @@ done
 # ---------- preflight ---------------------------------------------------------
 # Nothing below this block writes; nothing above it does either.
 
-for f in "$REF_DIR/laws.md" "$REF_DIR/design-rulings.md" \
-         "$REF_DIR/traps.md" "$REF_DIR/commit-msg"; do
+for f in "$REF_DIR/laws.md" "$REF_DIR/design-rulings.md" "$REF_DIR/traps.md"; do
   [ -f "$f" ] || refuse "" "the skill's references are incomplete — $f is missing"
 done
-[ -f "$CHECK" ] || refuse "" "orch-cadence-check.sh is not beside this script — the git layer would ship a dead hook"
 [ -n "$BLOCK" ] || refuse "" "cadence-global-block.md was not found beside this script or in templates/"
 
 AGENTS_F="$ROOT_DIR/AGENTS.md"
 CLAUDE_F="$ROOT_DIR/CLAUDE.md"
 SETTINGS_F="$ROOT_DIR/$SETTINGS_REL"
-GITIGNORE_F="$ROOT_DIR/$GITIGNORE_REL"
 
 # Every target this script can write, whether or not it exists yet. A path that
 # resolves outside the project is a write into somebody else's file, made under
 # a report that names a path inside this one — and the link that takes it there
-# is as often a directory two levels up (docs/, .claude/, .githooks/) as the
-# named file, so every target is resolved, not only the ones that are links.
-for rel in AGENTS.md CLAUDE.md "$SETTINGS_REL" "$GITIGNORE_REL" "$LAWS_REL" \
+# is as often a directory two levels up (docs/, .claude/) as the named file, so
+# every target is resolved, not only the ones that are links.
+for rel in AGENTS.md CLAUDE.md "$SETTINGS_REL" "$LAWS_REL" \
            docs/llm-orchestrator/DESIGN_RULINGS.md \
-           docs/llm-orchestrator/TRAPS.md "$CFG_REL" "$LOCK_REL" \
-           .githooks/commit-msg .githooks/orch-cadence-check.sh; do
+           docs/llm-orchestrator/TRAPS.md "$CFG_REL"; do
   t="$ROOT_PHYS/$rel"
   # An existing node that is not a regular file is a write that cannot succeed.
   # A directory refuses late, with half the project already on disk; a FIFO or a
@@ -265,34 +237,17 @@ if [ -f "$AGENTS_F" ] && [ -f "$CLAUDE_F" ] && [ "$AGENTS_F" -ef "$CLAUDE_F" ]; 
   refuse "CLAUDE.md" "it and AGENTS.md are the same file — the import would make that file import itself; separate them, then re-run"
 fi
 
-# The manifest hashes the ORCH:LAWS section of AGENTS.md AND of CLAUDE.md, and
-# --lock refuses a file with a second START marker, with a START and no END, or
-# with an END and no START. Each of those is a refusal, and a refusal belongs
-# here: left to the lock it fires with the whole project already written and
-# cadence.json already on. Markers are COUNTED, because a file with two complete
-# pairs has both of them present and is still not one section.
-#
-# THE SECTION, in five lines — the one definition the three readers owe:
+# THE SECTION, the one definition:
 #   1. the span is the first line containing START through the first line at or
-#      after it containing END, inclusive; both may be the same line, and a
-#      marker matches as a plain substring, so `<!-- see …START -->` is not one;
-#   2. well-formed is the lock's terms: >1 START occurrence is duplicate, an END
-#      with no START is orphan, a START with no END at or after it is
-#      unterminated, none of either is "no section, may receive one";
-#   3. `kept` is CONTENT equality, never marker position: the text strictly
-#      between the two marker lines, every line's trailing whitespace stripped
-#      (CR included, so a CRLF file is not refused for its line endings), must
-#      equal the interior of the block THIS install resolved — and the refusal
-#      names which file that was, because two installs can carry two of them;
-#   4. the residual, and it is deliberate: a fence or a <pre> around the EXACT
-#      block is kept, because the wrapper lines fall outside the marker pair —
-#      the laws text is present byte for byte and the lock hashes the same span,
-#      so the loss is rendering, not governance.
-# Rules 1-2 are marker_rc's; rules 3-4 are section_is_block's. No reader consults a list of markdown code forms, so no
-# such list can be missing one, and a sample beside a live block is still two
-# STARTs (rule 2). Two readers hold copies of this — see the follow-up
-# ticket: one section reader in a sourceable library shared by the check
-# script and the init.
+#      after it containing END, inclusive; a marker matches as a plain substring;
+#   2. more than one START is duplicate, an END with no START is orphan, a START
+#      with no END at or after it is unterminated; each is refused, because a
+#      replacement there would guess. None of either is "no section, may
+#      receive one";
+#   3. `kept` is CONTENT equality: the text strictly between the two marker
+#      lines, every line's trailing whitespace stripped (CR included), must
+#      equal the interior of the block THIS install resolved. Anything else is
+#      kept as it is and reported as differing.
 MARK_STARTS=0
 marker_rc() { # <file> -> 0 fine (starts in MARK_STARTS), 2 duplicate, 3 unterminated, 4 orphan end
   local f="$1" ns ne ls le
@@ -301,11 +256,6 @@ marker_rc() { # <file> -> 0 fine (starts in MARK_STARTS), 2 duplicate, 3 untermi
   ns=$(grep -oF -- "$SEC_START" "$f" 2>/dev/null | wc -l | tr -d ' '); [ -n "$ns" ] || ns=0
   ne=$(grep -oF -- "$SEC_END"   "$f" 2>/dev/null | wc -l | tr -d ' '); [ -n "$ne" ] || ne=0
   MARK_STARTS="$ns"
-  # The lock's verdicts, exactly: duplicate is more than one START; orphan end
-  # is an END with no START at all; unterminated is a START with no END at or
-  # after it. A second END below a complete pair changes no section the lock
-  # would read, and it accepts that file — refusing it here would block a
-  # project over a marker the message names and the file does not have.
   if [ "$ns" -gt 1 ]; then return 2; fi
   if [ "$ns" -eq 0 ]; then
     [ "$ne" -eq 0 ] && return 0
@@ -317,16 +267,6 @@ marker_rc() { # <file> -> 0 fine (starts in MARK_STARTS), 2 duplicate, 3 untermi
   [ -n "$le" ] || return 3
   return 0
 }
-
-# THE SECTION READER. `kept` is a verdict about CONTENT, not about where the
-# markers sit: a file is kept only when the text between its markers IS the
-# block this install resolved. There is no list of markdown code forms here any
-# more, so no form can be missing from a list that does not exist: a quoted,
-# indented or <pre>-prefixed sample differs between the markers and is refused by
-# the same test that refuses an older version of the block. A fence around the
-# EXACT block is the stated residual of rule 4 — the fence lines fall outside the
-# marker pair, the text is present byte for byte and the lock hashes the same
-# span, so the loss is rendering, not governance.
 
 SEC_L1=""; SEC_L2=""
 section_span() { # <file> -> SEC_L1, SEC_L2; non-zero when there is no span
@@ -356,8 +296,10 @@ section_is_block() { # <file>
   cmp -s "$TMPD/sec.have" "$BLOCK_WANT"
 }
 
-marker_gate() { # <file> <relative name> — refuses in the check script's own words
+SECTION_STALE=0
+marker_gate() { # <file> <relative name> — sets SECTION_STALE when the span is not the block
   local rc
+  SECTION_STALE=0
   marker_rc "$1"; rc=$?
   case "$rc" in
     2) refuse "$2" "it has a second $SEC_START marker (duplicate marker); one pair per file — repair it, then re-run" ;;
@@ -366,16 +308,11 @@ marker_gate() { # <file> <relative name> — refuses in the check script's own w
   esac
   [ "$MARK_STARTS" = "1" ] || return 0
   section_is_block "$1" && return 0
-  # A legitimate block that has drifted lands here too — an older plugin
-  # version's wording, a re-wrap, an indent. Both remedies are named and the
-  # non-destructive one comes first: "remove the markers" is bad advice about a
-  # real block. Until one of them is taken this project cannot be re-inited for
-  # any other reason, which is the price of never printing `kept` over a file
-  # whose marked text is not the laws. --adopt buys no exemption: the ORCH:LAWS
-  # section is the plugin's own text, and the project's laws live in LAWS.md.
-  # In an armed project the upgrade ruling replaces the section instead.
-  if [ "$ARMED" = "1" ]; then UPG_SECTIONS="$UPG_SECTIONS $2"; return 0; fi
-  refuse "$2" "its ORCH:LAWS section (lines ${SEC_L1}–${SEC_L2}) is not the current cadence block, compared against $BLOCK — change it to the current block with a ruling (cadence-ruling.sh), or remove the markers and re-run"
+  # An older release's wording, a project's tailored block, a re-wrap: it is
+  # kept and named. The block is a rule file, so replacing it is the person's
+  # to ask for, not this script's to decide.
+  SECTION_STALE=1
+  return 0
 }
 
 # The block's own interior, read by the same span rule, computed once.
@@ -384,8 +321,8 @@ section_span "$BLOCK" || refuse "" "the cadence block at $BLOCK carries no ORCH:
 section_interior "$BLOCK" "$SEC_L1" "$SEC_L2" > "$BLOCK_WANT" \
   || refuse "" "the cadence block at $BLOCK could not be read"
 
-marker_gate "$AGENTS_F" "AGENTS.md"; A_STARTS="$MARK_STARTS"
-marker_gate "$CLAUDE_F" "CLAUDE.md"
+marker_gate "$AGENTS_F" "AGENTS.md"; A_STARTS="$MARK_STARTS"; A_STALE="$SECTION_STALE"
+marker_gate "$CLAUDE_F" "CLAUDE.md"; C_STALE="$SECTION_STALE"
 
 # A block written into a file whose fences do not balance is a block inside a
 # fence, where it reads as sample text and governs nothing. Refuse rather than
@@ -423,88 +360,56 @@ if [ -f "$CLAUDE_F" ]; then
   if [ "$line1" = "@AGENTS.md" ]; then CLAUDE_ACTION="keep"; else CLAUDE_ACTION="insert"; fi
 fi
 
-if [ -f "$SETTINGS_F" ] && ! have_py; then
-  refuse "$SETTINGS_REL" "NEEDS python3 to merge the deny rules into an existing settings file structurally (set ORCH_CADENCE_PYTHON to another interpreter); text-editing one is how a settings file becomes a corrupt one"
-fi
-
-# The settings merge is a refusal that can fire, so it belongs in the preflight
-# like every other one: run it in plan mode now, and only apply it later.
-cat > "$TMPD/merge.py" <<'PYEOF'
-import json, shutil, sys
-path, mode, rules = sys.argv[1], sys.argv[2], sys.argv[3:]
+# The old seal's deny rules, removed from an existing settings file. Planned
+# here, applied after everything else is written.
+OLD_RULES_N=0
+SETTINGS_NOTE=""
+cat > "$TMPD/unseal.py" <<'PYEOF'
+import json, sys
+path, mode = sys.argv[1], sys.argv[2]
+OLD = {"Edit(docs/llm-orchestrator/LAWS.md)", "Edit(docs/llm-orchestrator/cadence.json)",
+       "Edit(docs/llm-orchestrator/LOCK.sha256)", "Edit(.claude/settings.json)",
+       "Edit(.githooks/**)", "Bash(*cadence-ruling.sh*)"}
 try:
     with open(path) as fh:
         d = json.load(fh)
-except Exception as exc:
-    print("BAD does not parse as JSON: %s" % exc)
-    sys.exit(2)
-if not isinstance(d, dict):
-    print("BAD its top level is not an object")
-    sys.exit(2)
-perms = d.get("permissions")
-if perms is None:
-    perms = {}
-if not isinstance(perms, dict):
-    print('BAD its "permissions" is not an object')
-    sys.exit(2)
-deny = perms.get("deny")
-if deny is None:
-    deny = []
-if not isinstance(deny, list):
-    print('BAD its "permissions.deny" is not a list')
-    sys.exit(2)
-missing = [r for r in rules if r not in deny]
-if not missing:
-    print("KEPT")
-    sys.exit(0)
-if mode != "apply":
-    print("MERGED %d" % len(missing))
-    sys.exit(0)
-# The operator's file is copied aside BEFORE it is rewritten, and only when
-# there is something to rewrite: a run that changes nothing leaves no .bak.
-shutil.copy2(path, path + ".bak")
-deny.extend(missing)
-perms["deny"] = deny
-d["permissions"] = perms
-with open(path, "w") as fh:
-    json.dump(d, fh, indent=2)
-    fh.write("\n")
-print("MERGED %d" % len(missing))
+    deny = d["permissions"]["deny"]
+    assert isinstance(deny, list)
+except Exception:
+    print("0"); sys.exit(0)
+left = [r for r in deny if r not in OLD]
+n = len(deny) - len(left)
+if n and mode == "apply":
+    if left:
+        d["permissions"]["deny"] = left
+    else:
+        del d["permissions"]["deny"]
+        if not d["permissions"]:
+            del d["permissions"]
+    with open(path, "w") as fh:
+        json.dump(d, fh, indent=2)
+        fh.write("\n")
+    if not d:
+        print("EMPTY"); sys.exit(0)
+print(n)
 PYEOF
-
-merge_settings() { # <apply|plan> -> the verdict in $TMPD/merge.msg
-  "$PY" "$TMPD/merge.py" "$SETTINGS_F" "$1" \
-      'Edit(docs/llm-orchestrator/LAWS.md)' \
-      'Edit(docs/llm-orchestrator/cadence.json)' \
-      'Edit(docs/llm-orchestrator/LOCK.sha256)' \
-      'Edit(.claude/settings.json)' \
-      'Edit(.githooks/**)' \
-      'Bash(*cadence-ruling.sh*)' > "$TMPD/merge.msg" 2>&1
-  return $?
-}
-SETTINGS_PLAN=""
 if [ -f "$SETTINGS_F" ]; then
-  merge_settings plan
-  SETTINGS_PLAN=$(head -1 "$TMPD/merge.msg")
-  case "$SETTINGS_PLAN" in
-    KEPT) ;;
-    MERGED\ *) if [ "$ARMED" = "1" ]; then UPG_SETTINGS=1; SETTINGS_PLAN=KEPT; fi ;;
-    BAD\ *)         refuse "$SETTINGS_REL" "${SETTINGS_PLAN#BAD }" ;;
-    *)              refuse "$SETTINGS_REL" "the merge could not be planned: $SETTINGS_PLAN" ;;
-  esac
+  if have_py; then
+    OLD_RULES_N=$("$PY" "$TMPD/unseal.py" "$SETTINGS_F" plan 2>/dev/null) || OLD_RULES_N=0
+    case "$OLD_RULES_N" in ''|*[!0-9]*) OLD_RULES_N=0 ;; esac
+  elif grep -qF 'Edit(docs/llm-orchestrator/LAWS.md)' "$SETTINGS_F" 2>/dev/null; then
+    SETTINGS_NOTE="kept $SETTINGS_REL (it still has the old cadence deny rules; python3 is needed to remove them)"
+  fi
 fi
 
 # A write that cannot succeed is a refusal, and a refusal belongs here, not
 # halfway through with `created` already printed for a file that is not there.
 can_write "$ROOT_DIR" || refuse "" "$ROOT_DIR is not writable"
 can_write "$ROOT_DIR/docs/llm-orchestrator" || refuse "docs/llm-orchestrator" "it cannot be written to — check its permissions"
-can_write "$ROOT_DIR/.claude" || refuse ".claude" "it cannot be written to — check its permissions"
-[ "$IS_GIT" = "1" ] && { can_write "$ROOT_DIR/.githooks" || refuse ".githooks" "it cannot be written to — check its permissions"; }
 # `keep` excuses a file from the writability check: nothing will be written to it.
 [ "$AGENTS_ACTION" = "keep" ] || can_write "$AGENTS_F" || refuse "AGENTS.md" "it cannot be written to — check its permissions"
 [ "$CLAUDE_ACTION" = "keep" ] || can_write "$CLAUDE_F" || refuse "CLAUDE.md" "it cannot be written to — check its permissions"
-[ "$SETTINGS_PLAN" = "KEPT" ] || can_write "$SETTINGS_F" || refuse "$SETTINGS_REL" "it cannot be written to — check its permissions"
-can_write "$GITIGNORE_F" || refuse "$GITIGNORE_REL" "it cannot be written to — check its permissions"
+[ "$OLD_RULES_N" = "0" ] || can_write "$SETTINGS_F" || refuse "$SETTINGS_REL" "it cannot be written to — check its permissions"
 
 # The config that will land, resolved and validated before anything is written.
 CFG_NEW="$TMPD/cadence.json"
@@ -523,7 +428,7 @@ else
   CFG_SRC="$TMPD/detected.json"
 fi
 
-WORKFLOW_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line, through a ruling (cadence-ruling.sh) if the project is armed'
+WORKFLOW_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line'
 if have_py; then
   WORKFLOW_FIX="$WORKFLOW_FIX" "$PY" - "$CFG_SRC" "$CFG_NEW" > "$TMPD/cfg.msg" 2>&1 <<'PYEOF'
 import json, os, sys
@@ -539,7 +444,7 @@ if not isinstance(d, dict):
     print("its top level is not an object")
     sys.exit(2)
 # Forced, not defaulted: a config whose "enabled" says false would install a
-# cadence that is off while the report says a project was armed.
+# cadence that is off while the report says it was turned on.
 d["schema"] = 1
 d["enabled"] = True
 if d.get("workflow") != "proportional":
@@ -595,11 +500,10 @@ copy_doc design-rulings.md docs/llm-orchestrator/DESIGN_RULINGS.md
 copy_doc traps.md          docs/llm-orchestrator/TRAPS.md
 
 # ---------- 2. AGENTS.md ------------------------------------------------------
+STALE_NOTE=" (its ORCH:LAWS section is not the current block; it is a rule, so it changes only when the person asks for that)"
 case "$AGENTS_ACTION" in
   keep)
-    # The preflight refused a span that is not the block, so `kept` here means
-    # the marked text IS the block.
-    emit keep AGENTS.md
+    if [ "$A_STALE" = "1" ]; then emit keep AGENTS.md "$STALE_NOTE"; else emit keep AGENTS.md; fi
     ;;
   create)
     if [ "$DRY" != "1" ]; then
@@ -643,7 +547,7 @@ case "$CLAUDE_ACTION" in
     emit create CLAUDE.md
     ;;
   keep)
-    emit keep CLAUDE.md
+    if [ "$C_STALE" = "1" ]; then emit keep CLAUDE.md "$STALE_NOTE"; else emit keep CLAUDE.md; fi
     ;;
   insert)
     if [ "$DRY" != "1" ]; then
@@ -655,133 +559,7 @@ case "$CLAUDE_ACTION" in
     ;;
 esac
 
-# ---------- 4. .claude/settings.json -----------------------------------------
-# The native deny rules are the primary lock in Claude Code: deny beats every
-# hook and every allow, at every scope, with no trust dialog. Path rules are
-# consulted for Edit and Read only, which is why every rule here is spelled
-# Edit(...) — a Write(...) rule would be accepted, never consulted, and would
-# warn at startup.
-if [ ! -f "$SETTINGS_F" ]; then
-  if [ "$DRY" != "1" ]; then
-    mkdir -p "$ROOT_DIR/.claude" || refuse "$SETTINGS_REL" "cannot create .claude/"
-    cat > "$SETTINGS_F" <<'JSON'
-{
-  "permissions": {
-    "deny": [
-      "Edit(docs/llm-orchestrator/LAWS.md)",
-      "Edit(docs/llm-orchestrator/cadence.json)",
-      "Edit(docs/llm-orchestrator/LOCK.sha256)",
-      "Edit(.claude/settings.json)",
-      "Edit(.githooks/**)",
-      "Bash(*cadence-ruling.sh*)"
-    ]
-  }
-}
-JSON
-    MERGE_RC=$?
-    { [ "$MERGE_RC" -eq 0 ] && [ -s "$SETTINGS_F" ]; } || refuse "$SETTINGS_REL" "could not write it"
-    WROTE=1
-  fi
-  emit create "$SETTINGS_REL"
-else
-  # The plan came from the preflight; only the apply happens here.
-  case "$SETTINGS_PLAN" in
-    KEPT)
-      if [ "$UPG_SETTINGS" = "1" ]; then
-        emit keep "$SETTINGS_REL" " (it lacks deny rules; the upgrade ruling below adds them)"
-      else
-        emit keep "$SETTINGS_REL"
-      fi
-      ;;
-    MERGED\ *)
-      if [ "$DRY" != "1" ]; then
-        merge_settings apply
-        MERGE_RC=$?
-        MERGE_MSG=$(head -1 "$TMPD/merge.msg")
-        case "$MERGE_MSG" in
-          MERGED\ *) ;;
-          BAD\ *)    refuse "$SETTINGS_REL" "${MERGE_MSG#BAD }" ;;
-          *)         refuse "$SETTINGS_REL" "the merge failed (rc=$MERGE_RC): $MERGE_MSG" ;;
-        esac
-        WROTE=1
-      fi
-      emit merge "$SETTINGS_REL" " (+${SETTINGS_PLAN#MERGED } deny rules; original at ${SETTINGS_REL}.bak)"
-      ;;
-  esac
-fi
-
-# ---------- 4b. .gitignore ----------------------------------------------------
-# The backup the merge leaves behind is a copy of the operator's own settings.
-# The arming commit is a `git add -A`, so without a rule it goes into the
-# repository along with everything else this run wrote.
-GI_ADD=""
-for rule in "$IGNORE_1" "$IGNORE_2"; do
-  if [ -f "$GITIGNORE_F" ] && grep -qxF -- "$rule" "$GITIGNORE_F"; then continue; fi
-  GI_ADD="${GI_ADD}${rule}
-"
-done
-if [ -z "$GI_ADD" ]; then
-  emit keep "$GITIGNORE_REL"
-elif [ -f "$GITIGNORE_F" ]; then
-  if [ "$DRY" != "1" ]; then
-    if [ -s "$GITIGNORE_F" ] && [ -n "$(tail -c 1 "$GITIGNORE_F")" ]; then printf '\n' >> "$GITIGNORE_F"; fi
-    printf '%s' "$GI_ADD" >> "$GITIGNORE_F" || refuse "$GITIGNORE_REL" "could not append to it"
-    WROTE=1
-  fi
-  emit append "$GITIGNORE_REL" " (the settings backup this script can leave)"
-else
-  if [ "$DRY" != "1" ]; then
-    printf '%s' "$GI_ADD" > "$GITIGNORE_F" || refuse "$GITIGNORE_REL" "could not write it"
-    WROTE=1
-  fi
-  emit create "$GITIGNORE_REL"
-fi
-
-# ---------- 5. .githooks ------------------------------------------------------
-# The git layer is the only enforcement that crosses editors, agent harnesses
-# and CI. The check script is COPIED in, not referenced, so the project needs no
-# plugin on the machine that clones it.
-
-# A hook the project wrote itself and that was KEPT means the git layer is not
-# installed: the manifest hashes THAT hook, so `lock OK` is true and reads as
-# the layer holding while an unruled laws edit would land.
-GIT_LAYER_FOREIGN=""
-install_hook() { # <source> <relative destination>
-  local src="$1" rel="$2" dest="$ROOT_DIR/$2"
-  if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
-    emit keep "$rel"
-    [ "$DRY" = "1" ] || chmod +x "$dest" 2>/dev/null
-    return 0
-  fi
-  if [ -f "$dest" ] && [ "$ARMED" = "1" ]; then
-    emit keep "$rel" " (it differs from the shipped one; the upgrade ruling below replaces it)"
-    UPG_FILES="$UPG_FILES $rel"
-    return 0
-  fi
-  if [ -f "$dest" ]; then
-    emit keep "$rel" " (it differs from the shipped one — this project's own hook is what git runs; a ruling replaces it)"
-    GIT_LAYER_FOREIGN="$rel"
-    return 0
-  fi
-  if [ "$DRY" != "1" ]; then cp "$src" "$dest" || refuse "$rel" "could not write it"; WROTE=1; fi
-  emit create "$rel"
-  [ "$DRY" = "1" ] || chmod +x "$dest" 2>/dev/null
-  return 0
-}
-# Hooks under a directory git never reads are enforcement that does not exist,
-# and the hooks-path one-liner is an instruction that cannot be followed there.
-if [ "$IS_GIT" != "1" ]; then
-  echo "git layer skipped: not a git repository"
-else
-  [ "$DRY" = "1" ] || mkdir -p "$ROOT_DIR/.githooks" || refuse "" "cannot create .githooks under $ROOT_DIR"
-  install_hook "$REF_DIR/commit-msg" .githooks/commit-msg
-  install_hook "$CHECK"              .githooks/orch-cadence-check.sh
-  if [ -n "$GIT_LAYER_FOREIGN" ]; then
-    echo "git layer NOT installed: $GIT_LAYER_FOREIGN differs from the shipped hook (a ruling replaces it)"
-  fi
-fi
-
-# ---------- 6. cadence.json, LAST --------------------------------------------
+# ---------- 4. cadence.json, LAST --------------------------------------------
 CFG_F="$ROOT_DIR/$CFG_REL"
 CFG_WRITE=0
 if [ ! -f "$CFG_F" ]; then
@@ -789,7 +567,7 @@ if [ ! -f "$CFG_F" ]; then
 elif cmp -s "$CFG_NEW" "$CFG_F"; then
   CFG_VERB=keep; CFG_SUFFIX=""
 else
-  CFG_VERB=keep; CFG_SUFFIX=" (it differs from the one proposed; a ruling replaces it)"
+  CFG_VERB=keep; CFG_SUFFIX=" (it differs from the one proposed; it is a rule file, so it changes only when the person asks for that)"
 fi
 if [ "$CFG_WRITE" = "1" ] && [ "$DRY" != "1" ]; then
   cp "$CFG_NEW" "$CFG_F" || refuse "$CFG_REL" "could not write it"
@@ -797,117 +575,61 @@ if [ "$CFG_WRITE" = "1" ] && [ "$DRY" != "1" ]; then
 fi
 emit "$CFG_VERB" "$CFG_REL" "$CFG_SUFFIX"
 
-# ---------- 7. the lock, the verdict, the recipe ------------------------------
-CURRENT_HOOKSPATH=""
-[ "$IS_GIT" = "1" ] && CURRENT_HOOKSPATH=$(git -C "$ROOT_DIR" config core.hooksPath 2>/dev/null)
+# ---------- 5. the old rule seal, when this project still has it --------------
+# Only the pieces the old init installed: the manifest, the two files it wrote
+# under .githooks/ and its six deny rules. A commit-msg hook that is not the
+# cadence's stays, and so does anything else in .githooks/.
+SEAL_FOUND=0
+remove_old() { # <relative path>
+  [ -f "$ROOT_DIR/$1" ] || [ -L "$ROOT_DIR/$1" ] || return 0
+  if [ "$DRY" != "1" ]; then rm -f -- "$ROOT_DIR/$1" || refuse "$1" "could not remove it"; WROTE=1; fi
+  emit remove "$1" " (the old rule seal)"
+  SEAL_FOUND=1
+}
+remove_old "$LOCK_REL"
+remove_old .githooks/orch-cadence-check.sh
+if [ -f "$ROOT_DIR/.githooks/commit-msg" ] \
+   && grep -qF 'orch-cadence-check.sh --commit-msg' "$ROOT_DIR/.githooks/commit-msg" 2>/dev/null; then
+  remove_old .githooks/commit-msg
+fi
+[ "$DRY" = "1" ] || rmdir "$ROOT_DIR/.githooks" 2>/dev/null
+if [ "$OLD_RULES_N" != "0" ]; then
+  if [ "$DRY" != "1" ]; then
+    UNSEAL=$("$PY" "$TMPD/unseal.py" "$SETTINGS_F" apply 2>/dev/null) || refuse "$SETTINGS_REL" "could not remove the old deny rules"
+    WROTE=1
+    # A settings file that held nothing but those rules was the old init's own.
+    [ "$UNSEAL" = "EMPTY" ] && rm -f -- "$SETTINGS_F"
+  fi
+  emit clean "$SETTINGS_REL" " (-$OLD_RULES_N old cadence deny rules)"
+  SEAL_FOUND=1
+fi
+[ -n "$SETTINGS_NOTE" ] && echo "$SETTINGS_NOTE"
 
 if [ "$DRY" = "1" ]; then
-  echo "would run: orch-cadence-check.sh --root \"$ROOT_DIR\" --lock"
   echo "(--dry-run: nothing above was written)"
-  print_tip
   exit 0
 fi
 
-# An existing manifest is kept: the init never rewrites it. It is only a
-# failure when the project ends this run with no manifest at all.
-if [ -f "$ROOT_DIR/$LOCK_REL" ]; then
-  echo "lock kept (already armed)"
-else
-  bash "$CHECK" --root "$ROOT_DIR" --lock 2>&1 | sed 's/^/  /'
-  if [ ! -f "$ROOT_DIR/$LOCK_REL" ]; then
-    echo "refused $LOCK_REL: the lock did not arm — the line above says why"
-    exit 1
-  fi
-fi
-
-VERDICT=$(bash "$CHECK" --root "$ROOT_DIR" --verdict 2>/dev/null)
-[ -n "$GIT_LAYER_FOREIGN" ] && VERDICT="$VERDICT · git layer: not installed"
-printf '%s\n' "$VERDICT"
 echo "execution evidence: configuration alone does not activate enforcement; hooks must be installed, enabled, loaded and trusted in the current harness"
 echo "execution evidence activation: not verified by cadence-init; if hooks are inactive, verification remains an instruction, not an enforced result"
 if [ -s "$TMPD/cfg.msg" ]; then
   cat "$TMPD/cfg.msg"
 fi
-print_tip
 
-# ---------- 8. an armed project: the upgrade ruling ---------------------------
-# The patch is built in a scratch index against HEAD, so it applies to the
-# committed files and names only protected paths.
-upgrade_blob() { # <relative path> <new content file>
-  local mode blob
-  mode=$(git -C "$ROOT_DIR" ls-tree HEAD -- "$1" | awk '{print $1}')
-  [ -n "$mode" ] || mode=100644
-  blob=$(git -C "$ROOT_DIR" hash-object -w -- "$2") || return 1
-  git -C "$ROOT_DIR" update-index --add --cacheinfo "$mode,$blob,$1"
-}
-build_upgrade() { # <patch file>
-  local rel src high n
-  export GIT_INDEX_FILE="$TMPD/upgrade.index"
-  git -C "$ROOT_DIR" read-tree HEAD || return 1
-  for rel in $UPG_FILES; do
-    case "$rel" in
-      .githooks/commit-msg) src="$REF_DIR/commit-msg" ;;
-      *) src="$CHECK" ;;
-    esac
-    upgrade_blob "$rel" "$src" || return 1
-  done
-  for rel in $UPG_SECTIONS; do
-    git -C "$ROOT_DIR" show "HEAD:$rel" > "$TMPD/upg.old" || return 1
-    section_span "$TMPD/upg.old" || return 1
-    { head -n $((SEC_L1 - 1)) "$TMPD/upg.old"; cat "$BLOCK"; tail -n +$((SEC_L2 + 1)) "$TMPD/upg.old"; } > "$TMPD/upg.new"
-    upgrade_blob "$rel" "$TMPD/upg.new" || return 1
-  done
-  if [ "$UPG_SETTINGS" = "1" ]; then
-    git -C "$ROOT_DIR" show "HEAD:$SETTINGS_REL" > "$TMPD/upg.settings" || return 1
-    SETTINGS_F="$TMPD/upg.settings" merge_settings apply || return 1
-    upgrade_blob "$SETTINGS_REL" "$TMPD/upg.settings" || return 1
-  fi
-  git -C "$ROOT_DIR" show "HEAD:$LAWS_REL" > "$TMPD/upg.laws" || return 1
-  high=$(grep -oE 'Ruling [0-9]+' "$TMPD/upg.laws" | grep -oE '[0-9]+' | sort -n | tail -1)
-  n=$(( ${high:-0} + 1 ))
-  printf '\nRuling %s (%s): the cadence files the plugin ships (git hooks, the marked block, the deny rules) are upgraded to the current versions.\n' \
-    "$n" "$(date +%Y-%m-%d)" >> "$TMPD/upg.laws"
-  upgrade_blob "$LAWS_REL" "$TMPD/upg.laws" || return 1
-  git -C "$ROOT_DIR" diff --cached HEAD > "$1" || return 1
-  unset GIT_INDEX_FILE
-}
-if [ "$ARMED" = "1" ]; then
-  if [ -z "$UPG_FILES$UPG_SECTIONS" ] && [ "$UPG_SETTINGS" = "0" ]; then
-    echo "next: this project is already armed and its cadence files match this plugin's; nothing to commit."
-    exit 0
-  fi
-  UPG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/cadence-upgrade.XXXXXX") || refuse "" "cannot create a directory for the upgrade patch"
-  UPG_PATCH="$UPG_DIR/upgrade-ruling.patch"
-  build_upgrade "$UPG_PATCH" || { unset GIT_INDEX_FILE; refuse "" "the upgrade ruling patch could not be built"; }
-  echo "next: this project is already armed, and some of its cadence files are older than this plugin's (the old check script still honours the removed ORCH_CADENCE_UNLOCK variable). One step:"
-  echo "  review the upgrade ruling patch: $UPG_PATCH"
-  echo "  then apply it in your own terminal: bash \"$SCRIPT_DIR/cadence-ruling.sh\" --root \"$ROOT_DIR\" \"$UPG_PATCH\" \"upgrade the cadence files to the shipped versions\""
-  exit 0
-fi
-
-# The recipe that takes the project from written to armed, in the order it has
-# to be run. Two steps printed in the wrong order walk the reader into a hook
-# refusal: a commit made before the re-lock is a commit the manifest disagrees
-# with, and placeholders filled after the lock leave a manifest describing a
-# file nobody has.
-echo "next: this project is written, not yet armed. In order:"
+# ---------- 6. the recipe -----------------------------------------------------
+echo "next:"
 STEP=0
 if [ "$LAWS_CREATED" = "1" ]; then
   STEP=$((STEP+1)); echo "  $STEP. fill in every <PLACEHOLDER> in $LAWS_REL — it is a template until you do"
-  STEP=$((STEP+1)); echo "  $STEP. re-lock in your own terminal, because step $((STEP-1)) changes the laws after this run's manifest: bash \"$CHECK\" --root \"$ROOT_DIR\" --lock"
+fi
+if grep -qE 'LOCK\.sha256|cadence-ruling' "$ROOT_DIR/$LAWS_REL" "$AGENTS_F" "$CLAUDE_F" 2>/dev/null; then
+  STEP=$((STEP+1)); echo "  $STEP. the rulebook or the marked block still describes the lock or the ruling command; ask for that text to be updated, as a numbered ruling"
 fi
 if [ "$IS_GIT" = "1" ]; then
-  STEP=$((STEP+1))
-  if [ "$CURRENT_HOOKSPATH" = ".githooks" ]; then
-    echo "  $STEP. route this clone's hooks: already done here (git config core.hooksPath .githooks)"
-  else
-    echo "  $STEP. route this clone's hooks, once per clone: git config core.hooksPath .githooks"
+  if [ "$(git -C "$ROOT_DIR" config core.hooksPath 2>/dev/null)" = ".githooks" ] && [ ! -d "$ROOT_DIR/.githooks" ]; then
+    STEP=$((STEP+1)); echo "  $STEP. this clone still routes its hooks to the removed .githooks; un-route it: git config --unset core.hooksPath"
   fi
-  STEP=$((STEP+1))
-  echo "  $STEP. commit what was written — this first commit needs no numbered ruling: git add -A && git commit -m \"arm the cadence\""
-  # The last layer of the alarm, and the only one that still speaks in a clone
-  # whose hooks were never routed or whose commit stepped past them.
-  STEP=$((STEP+1))
-  echo "  $STEP. in CI, run .githooks/orch-cadence-check.sh --audit HEAD (see docs/cadence.md, \"The CI step\")"
+  STEP=$((STEP+1)); echo "  $STEP. commit what this run changed, by explicit path"
 fi
+[ "$STEP" = "0" ] && echo "  nothing"
 exit 0

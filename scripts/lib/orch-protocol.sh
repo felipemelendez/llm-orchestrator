@@ -63,16 +63,16 @@ PYEOF
   fi
 }
 
-# The one wording for a bad workflow, shared with orch-cadence-check.sh,
+# The one wording for a bad workflow, shared with
 # cadence-init.sh and orch-task-resources.py (tests/test-cadence-docs.sh).
-ORCH_WORKFLOW_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line, through a ruling (cadence-ruling.sh) if the project is armed'
+ORCH_WORKFLOW_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line'
 
 # orch_protocol_config_error <state>: the one line a hook shows for a config
 # that is an error ("error" or "undecodable"); nothing for any other state.
 orch_protocol_config_error() {
   case "${1:-}" in
     error)       printf 'cadence: docs/llm-orchestrator/cadence.json %s\n' "${ORCH_WORKFLOW_FIX}" ;;
-    undecodable) printf 'cadence: docs/llm-orchestrator/cadence.json does not decode; repair the JSON, through a ruling (cadence-ruling.sh) if the project is armed\n' ;;
+    undecodable) printf 'cadence: docs/llm-orchestrator/cadence.json does not decode; repair the JSON\n' ;;
   esac
 }
 

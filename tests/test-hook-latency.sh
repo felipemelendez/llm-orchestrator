@@ -162,9 +162,7 @@ check_latency "orch-stop.sh"                "$TRANSCRIPT_EVENT"
 CODEX_STOP_EVENT="$TMP/codex-stop.json"
 python3 -c 'import json,sys; print(json.dumps({"session_id":"s","turn_id":"t","transcript_path":sys.argv[1],"cwd":sys.argv[2],"hook_event_name":"Stop","model":"m","permission_mode":"default","stop_hook_active":False,"last_assistant_message":"Changed: x\n\nVerification: PASS"}))' "$TRANSCRIPT" "$CADENCE_OFF" > "$CODEX_STOP_EVENT"
 check_latency "codex-verify-gate.sh"        "$CODEX_STOP_EVENT"
-CODEX_PROJECT_DIR="$CADENCE_OFF" check_latency "codex-cadence-adapter.sh" "$BASH_EVENT"
 
-CLAUDE_PROJECT_DIR="$CADENCE_OFF" check_latency "orch-cadence-stop.sh"    "$TRANSCRIPT_EVENT"
 
 printf '\n%s== In cadence mode (the same 500 ms budget) ==%s\n' "$DIM" "$RESET"
 
