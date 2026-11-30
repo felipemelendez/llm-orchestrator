@@ -59,9 +59,11 @@ Proven by one live run (Claude Code 2.1.332, 2026-11-30, slice 1):
   `backgrounded · <id> · <name>`.
 - `claude --resume <sessionId> --bg` on a finished session whose process still lingers starts a copy with a new
   session id ("session d3e50fc2 is already running in the background, so this started a copy as 7b7248db"). The
-  CLI help says resume continues the session once it is stopped, so `fix` stops the lingering process first and
-  refuses, without touching the ledger, if Claude still reports a copy. Resuming after a stop was not run live
-  (the probe's second resume was refused by the permission classifier).
+  Passing flags such as `--settings` again also starts a copy ("background session d3e50fc2 keeps its own saved
+  options, so the flags you passed started a copy as 2c82cab0. Without flags, the same command continues d3e50fc2
+  itself."). After `claude stop`, `claude --resume <sessionId> --bg "<prompt>"` with no other flags continued
+  d3e50fc2 itself, with its saved settings. So `fix` stops a finished lane's lingering process, resumes with no
+  flags, and stops any copy Claude still reports and refuses, without touching the ledger.
 
 ## 1. Roles and invariant rules
 
@@ -74,7 +76,8 @@ Proven by one live run (Claude Code 2.1.332, 2026-11-30, slice 1):
 
 Rules, each with what makes it true:
 
-1. One lead. The lead is the session named `lead` (`claude --name lead`, or `/rename lead`). Session-start shows
+1. One lead. The lead is the session named `lead` (`claude --name lead --permission-mode auto --settings '{"crossSessionInbound":"accept"}'`, the same mode as
+   the lanes so their messages are not held). Session-start shows
    the ledger to every session but tells only the session named `lead` to act on it; any other session is told it
    is not the lead and starts nothing. Fault: two lead sessions doing each other's work ("Why the fuck did you end
    up doing work from the other orchestration session?"; `kickoffs/2026-11-28-evening-one-session/KICKOFF.md:45`,
@@ -100,13 +103,12 @@ bookkeeping merges.
 id: T12
 title: Delete only what the job built
 ticket: tickets/T12.md
-status: ready | running | handed-in | landed | escalated | dropped
+status: ready | running | landed | escalated | dropped
 blocked_by: T9, T10
 session: <sessionId>
 config_dir: <CLAUDE_CONFIG_DIR used, or empty>
 branch: orch/lanes/T12
 worktree: /path/.worktrees/T12
-pr: 1234
 attempts: 1
 note: free text
 ```
@@ -122,8 +124,8 @@ body. Follows: Gastown beads (durable work record outside the session, `docs/con
 without Dolt or a server.
 
 **A fresh lead resumes with one command:** `orch-lane.sh status` prints the open tasks, each running lane's state
-from `claude agents --json --all` (once per config folder in use), cards not yet read (pull requests in
-`handed-in` the lead has not acted on), `owner.md`, and what is ready to start. No handoff document is written;
+from `claude agents --json --all` (once per config folder in use), each running lane's pull request read with
+`gh pr list --head <branch>` (none, draft = in progress, ready = handed in, merged = ready for `done`), `owner.md`, and what is ready to start. No handoff document is written;
 the ledger is the handoff. It replaces 5,000-word handoffs and `board/STATE.md` with its 16 KB cap.
 
 ## 3. Lane lifecycle
@@ -134,7 +136,8 @@ the ledger is the handoff. It replaces 5,000-word handoffs and `board/STATE.md` 
 
 1. Refuses if the task is not `ready` or a blocker is not `landed`.
 2. Makes the worktree with the existing engine under the constant owner id `lanes`:
-   `orch-worktree-materialize.sh lanes <id>` (atomic claim, rollback on failure, branch `orch/lanes/<id>`).
+   `orch-worktree-materialize.sh --base origin/<base> lanes <id>`, after `git fetch origin <base>`, where `<base>`
+   is origin's HEAD (else local main or master), so the lane has every landed blocker (atomic claim, rollback on failure, branch `orch/lanes/<id>`).
    A constant id means any successor lead can release the claim and land the branch; the engine keys both to
    the owner id (`orch-worktree-materialize.sh:122-125`, `orch-worktree-integrate.sh:237`).
 3. Writes the lane settings (from `templates/lane-settings.json`): `permissions.defaultMode: "auto"` so the lane
@@ -143,6 +146,9 @@ the ledger is the handoff. It replaces 5,000-word handoffs and `board/STATE.md` 
    not inherit other shell variables.
 4. Runs, from inside the worktree: `claude --bg --name lane-<id> --settings <file> "<kickoff>"` (account variables
    from section 7 go in the same `env` block).
+   If Claude prints no session id (for example, an untrusted workspace), `start` removes the worktree, the claim
+   and the new branch, so `start <id>` can be run again. If the session started but its full id is not listed,
+   the task is still recorded `running` with the short id.
 5. Reads the new session id from `claude agents --json --all`; writes `running`, `session`, `branch`, `worktree`,
    `attempts+1`.
 6. The lead subscribes: `SendMessage` to `lane-<id>` with `notify_when_idle`. It re-subscribes on every message
@@ -164,9 +170,8 @@ to keep small. Target at the lane's first tool call: under 25,000 tokens, agains
 (`board/lanes/metrics.tsv`, `first_call`: 61,086 to 61,965). These are targets measured once, not enforced caps.
 
 `lane.md` says: begin at once; work only in this worktree; open a draft pull request at the first commit
-(`skills/finishing-a-branch/SKILL.md:84-85`); pick the cadence path for the change and run its review with
-subagents; commit code only (no plan, record or work-log files); when done, set the pull request body to the
-card, mark it ready or leave it draft as the result says, send the lead one line, and end.
+(`skills/finishing-a-branch/SKILL.md:84-85`); pick the cadence path for the change and run its review through the `requesting-code-review` skill; commit code only (no plan, record or work-log files); when done, push, set the pull request body to the
+card (`head:` is the pushed commit), mark it ready or leave it draft as the result says, send the lead one line, and end.
 
 ### Hand-in card (the pull request body)
 
@@ -180,7 +185,9 @@ not done / risks: <lines>
 for the owner: <a complete question, or none>
 ```
 
-Then one message to `lead`: `lane <id>: PR #<n>, <result>`. The lead sets the task to `handed-in`.
+Then one message to `lead`: `lane <id>: PR #<n>, <result>`. Hand-in is not stored: `status` reads it from the pull
+request. A lane blocked before its first commit has no pull request; it sends `lane <id>: BLOCKED, no PR. <complete
+question>` and ends, and the lead answers with `fix`.
 Follows: Phoebe `HANDBACKS.md` RELEASED lines (head, clean, what was done and not, next step), in a fixed shape.
 
 ### End, fixes, landing
@@ -189,11 +196,14 @@ The lane ends at hand-in; nothing waits. A finished background session's process
 after about an hour unattached (agent-view page), so a waiting lane would be unreachable anyway.
 
 - **Fix needed:** the lead runs `orch-lane.sh fix <id> "<what>"`, which is
-  `claude stop <id>` (the lingering process, if any) then `claude --resume <session> --bg "<what>"` with the
-  same settings; the lane continues with its full history,
+  `claude stop <id>` (the lingering process of a `done`, `failed` or `stopped` lane) then
+  `claude --resume <session> --bg "<what>"` with no other flags, so the session keeps its saved settings. A lane
+  still `working` or `blocked` is refused; the lead uses `SendMessage`; the lane continues with its full history,
   updates its card and messages again.
 - **Landed:** the lead lands through `skills/finishing-a-branch` (landing verdict, `gh pr ready`, `gh pr merge`),
-  the one landing path. Then `orch-lane.sh done <id>`: `git worktree remove`, `orch-worktree-materialize.sh
+  the one landing path, keeping the card at the top of the body. Then `orch-lane.sh done <id>`, which refuses
+  unless the task is running and its pull request is merged (`done <id> --dropped` files a task as dropped, which
+  does not unblock dependents): it checks the claim is owned by `lanes`, then `git worktree remove`, `orch-worktree-materialize.sh
   --release lanes <id>`, task to `done/`. (`orch-worktree-integrate.sh` removes worktrees only after its own local
   merge, `:302`, `:501`, so it is not used for pull-request landings.)
 
@@ -235,7 +245,9 @@ lane's worktree is on record. Add it if one occurs: about 60 lines, reading `ORC
 
 Only the lead lands, one at a time, through `skills/finishing-a-branch` (section 3). The project may substitute its
 own landing command (Phoebe: `landing-batch.sh`). Lane deny rules in `templates/lane-settings.json`:
-`Bash(gh pr merge:*)`, `Bash(git push origin main*)`, `Bash(git push * HEAD:main*)` and base-branch equivalents.
+`Bash(gh pr merge:*)` and, with the base branch's name filled in per lane, `Bash(git push * <base>)`,
+`Bash(git push * <base> *)`, `Bash(git push *:<base>)`, `Bash(git push *:<base> *)`,
+`Bash(git push *:refs/heads/<base>*)`.
 
 No bookkeeping merges: ledger, owner questions and reviews live outside Git; the card is the pull request body.
 About half of Phoebe's merges were records; those disappear.

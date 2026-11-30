@@ -12,14 +12,16 @@ branch and the worktree. Begin at once; nothing else is required reading.
 - At your first commit, push the branch and open a draft pull request:
   `gh pr create --draft`.
 - Pick the cadence path for the change (Simple, Standard or Full, from the
-  `cadence` skill) and run its review with subagents inside this session.
-- You cannot merge, and you cannot push to `main` or `master`. The lead lands.
-- You do not talk to the owner. If you need a decision, write it on your card
-  as a complete question and end.
+  `cadence` skill) and run the review that path asks for through the
+  `requesting-code-review` skill.
+- You cannot merge, and you cannot push to the base branch. The lead lands.
+- You do not talk to the owner. If you need a decision, it goes to the lead
+  (see below) and you end.
 
 ## Finish
 
-Set the pull request body to your card, in exactly this shape:
+Push your last commit. Then set the pull request body to your card, in exactly
+this shape, with `head:` the commit you pushed:
 
 ```
 lane: <id>   head: <sha>
@@ -31,8 +33,9 @@ not done / risks: <lines>
 for the owner: <a complete question, or none>
 ```
 
-Use `gh pr edit <n> --body-file <file>`. Mark it ready with `gh pr ready <n>`
-when the result is READY; otherwise leave it draft.
+Write it with `gh pr edit <n> --body-file -`, the card on standard input. Mark
+it ready with `gh pr ready <n>` when the result is READY; otherwise leave it
+draft.
 
 Then send one message to the session named `lead` with `SendMessage`:
 
@@ -41,5 +44,12 @@ lane <id>: PR #<n>, <result>
 ```
 
 and end. Do not wait for an answer. If the lead wants more, it will continue
-this conversation with new instructions; then do them, update the card, and
-message the lead again.
+this conversation with new instructions; then do them, update the card, push,
+and message the lead again.
+
+## Blocked before your first commit
+
+If you need a decision before you have changed anything, there is no pull
+request to carry a card. Send the lead one message instead:
+`lane <id>: BLOCKED, no PR. <one complete question: what, why, the options,
+your recommendation>`, and end. The lead answers with new instructions.

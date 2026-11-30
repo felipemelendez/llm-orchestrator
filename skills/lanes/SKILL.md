@@ -5,19 +5,15 @@ description: Use when you are the lead session of a project that runs tickets as
 
 # Lanes
 
-A lane is a background session (`lane-<id>`) that owns one ticket in its own
-worktree, opens a pull request whose body is its card, tells the lead, and
-ends. The lead is the session named `lead`, the only one the owner talks to.
-Design: `docs/specs/lanes.md`.
+A lane is a background session (`lane-<id>`) owning one ticket in its own
+worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 
 ## Rules
 
-1. One lead, the session named `lead`. Any other session starts, fixes and
-   lands nothing; it tells the owner it is not the lead.
+1. One lead, the session named `lead`. Any other session starts nothing.
 2. The lead plans and lands; it never writes code.
-3. Only the lead lands, one at a time. Lane settings deny merging and pushes
-   to `main` or `master`.
-4. Only the lead talks to the owner. A lane puts a question on its card.
+3. Only the lead lands, one at a time. Lanes cannot merge or push to the base.
+4. Only the lead talks to the owner. A lane brings its question to the lead.
 5. A lane does its own ticket only; other work goes on its card.
 
 ## Commands
@@ -27,37 +23,46 @@ Design: `docs/specs/lanes.md`.
 | Command | Does |
 |---|---|
 | `add <id> "<title>" [--ticket <path>] [--blocked-by <id,id>]` | adds a ready task |
-| `start <id> [--model <m>]` | worktree `orch/lanes/<id>`, session `lane-<id>`, task running |
-| `status` | open tasks, live lane state, owner questions; last line says what is ready |
-| `fix <id> "<what>"` | continues the same lane session with your words |
-| `done <id>` | after landing: removes the worktree, releases the claim, files the task |
+| `start <id> [--model <m>]` | worktree `orch/lanes/<id>` from the fetched base branch, session `lane-<id>` |
+| `status` | each lane's state and pull request, owner questions; last line says what is ready |
+| `fix <id> "<what>"` | continues a finished lane's session with your words |
+| `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree, files the task |
 
-The ledger is outside Git, one file per task, in
-`~/.llm-orchestrator/sessions/<project-hash>/lanes/`. Questions for the owner
-go in `owner.md` there, one `## ` heading each, complete on its own.
+If the project's `.llm-orchestrator.json` names a writer model, pass it to
+`start` with `--model`. Questions for the owner go in
+`owner.md` in the ledger folder (`~/.llm-orchestrator/sessions/<hash>/lanes/`),
+one complete `## ` heading each.
 
 ## Loop
 
-1. `orch-lane.sh status`. The ledger is the handoff; a fresh lead starts here.
+1. `orch-lane.sh status`. A fresh lead starts here; there is no handoff file.
 2. Start every task on the `ready and unassigned:` line unless you have a
    written reason to hold it. No fixed number of lanes.
 3. After each start, `SendMessage` to `lane-<id>` asking to be notified when
    idle. The notice fires once, so ask again after every message and `status`.
-4. On `lane <id>: PR #<n>, <result>`, read the card (the pull request body):
-   - `READY`: land it with `finishing-a-branch`, then `orch-lane.sh done <id>`.
+4. When a lane reports, or `status` says `handed in`, read the card (the pull
+   request body):
+   - `READY`: land it with `finishing-a-branch`, keeping the card as the top
+     of the body and adding your sections below it; then `orch-lane.sh done <id>`.
    - A question for the owner: ask it in full and add it to `owner.md`.
    - Something wrong: `orch-lane.sh fix <id> "<what to change>"`.
-5. A lane `done` with no card stopped early: `fix <id> "continue; write your
-   card when done"`. `failed` or `stopped`: `fix <id> "continue"`. `blocked`:
-   tell the owner what it waits on and to answer with `claude attach <id>`.
-6. After a reboot, restart dead lanes one per command.
+5. `BLOCKED, no PR` by message: the question came in the message; put it to
+   the owner, then `fix <id> "<the answer>"`.
+6. A lane `done` with a draft or no pull request and no message stopped early:
+   `fix <id> "continue; write your card when done"`. `failed` or `stopped`:
+   `fix <id> "continue"`. A `working` or `blocked` lane takes words by
+   `SendMessage`; a `blocked` one may wait on a prompt (`claude attach <id>`).
+7. After a reboot, restart dead lanes one per command.
 
-Land when checks pass and report in one line afterwards; visual work still
-waits for the owner's look.
+## Starting the lead
 
-`fix` stops a finished lane's lingering process before resuming it, because
-resuming a live one starts a copy. If Claude still starts a copy, `fix` says
-so and leaves the ledger alone; stop the copy from `claude agents`.
+Messages between sessions in different permission modes can be held, so
+start the lead in the lanes' auto mode:
 
-To begin: `claude --name lead`, then "Use the lanes skill; add these tickets
-and start what is ready."
+```
+claude --name lead --permission-mode auto --settings '{"crossSessionInbound":"accept"}'
+```
+
+Then: "Use the lanes skill; add these tickets and start what is ready." If a
+lane's message never arrives, `status` still shows its pull request as handed
+in.
