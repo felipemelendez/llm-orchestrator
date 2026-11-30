@@ -1,0 +1,30 @@
+## Realistic findings
+
+A finding ranked serious or catastrophic carries one of two things:
+
+- a reproduction: a failing command, test or worked input that was actually
+  run on the change; or
+- a realistic trigger: who does what, in normal use of this product, to hit
+  it.
+
+A serious or catastrophic finding with neither is recorded `dropped`, with
+the reason, and never causes a fix, a ticket or another round. It is not
+downgraded to mild and fixed anyway. A guard against a hostile or unlikely
+scenario the product does not face is not a finding; a forced failure or a
+split-second race nobody meets in ordinary use is noted, not built. Raising a
+rank does not make a finding realistic: "a user could in theory" is not a
+trigger.
+
+## The round bound
+
+- Mild findings never start another review round. They are fixed without
+  re-review, or filed as a follow-up; a mild fix that would change behaviour
+  is filed as a follow-up instead of made.
+- A re-review happens only for the fix to a serious or catastrophic finding,
+  and it reviews only that fix.
+- After two rounds that still fail on the same change, there is no third
+  patch. The writer takes the approach from a named prior-art source (a
+  library, standard or well-known project that already solves it), or the
+  simplest alternative the reviewer named. If neither is possible, the
+  coordinator reports the change as blocked: the finding, the two failed
+  fixes, and what decision is needed.

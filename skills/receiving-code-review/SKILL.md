@@ -55,8 +55,9 @@ re-reviewed, a serious finding's small fix by Standard review (landing rule
 6's small-fix clause). Mild findings are fixed now or
 recorded with a reason, and a review that returned only mild findings
 (`READY-WITH-FIXES`) is the last one: handle them in one commit, run the
-checks, read the diff, record each disposition, land — unless a fix turned out
-to change behaviour, which goes back for review. "Mild" is a judgment about
+checks, read the diff, record each disposition, land. Mild findings never
+start another round (`requesting-code-review`'s
+`references/realistic-findings.md`). "Mild" is a judgment about
 impact, not a label for work you'd rather avoid.
 
 A finding that reopens a decision the spec lists under `## Settled` with no
@@ -123,7 +124,7 @@ Deferred:
 Verify:
 - <command> → <line>
 Next:
-- Record the dispositions, then one scoped re-review of a serious or catastrophic finding's fix, Standard under the small-fix clause (new reproduced defects mean another round); a mild-only fix lands without another review unless it changed behaviour; then /llm-orchestrator:finish.
+- Record the dispositions, then one scoped re-review of a serious or catastrophic finding's fix, Standard under the small-fix clause (new reproduced defects mean another round); a mild-only fix lands without another review; then /llm-orchestrator:finish.
 ```
 
 The `Verify:` line is the check that the reviewer's fix actually compiles and tests green in this

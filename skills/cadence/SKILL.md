@@ -24,7 +24,7 @@ Reassess if scope grows. Honour requested reviewers and models.
 |---|---|---|
 | Simple | Clear, local, reversible and low risk | Edit, inspect the full diff, run applicable existing checks. |
 | Standard | Bounded behavior with meaningful edge cases | State acceptance criteria, implement, check, run the Standard review (`requesting-code-review`), resolve findings. |
-| Full | Any Full signal below | Review the spec, implement, run the Full review, resolve findings (bounded rounds; settled decisions in the spec), independently verify. |
+| Full | Any Full signal below | Review the spec, implement, run the Full review, resolve findings (two failed rounds, then prior art; settled decisions in spec), independently verify. |
 
 Full whenever one of these is present: permissions, identity, privacy, or
 data whose loss is hard to undo; effects that cannot be reversed, or recovery
@@ -45,7 +45,8 @@ A design finding names its simpler alternative (`requesting-code-review`'s
 Every path lands through a PR via `finishing-a-branch`; never merge locally
 unasked. Its
 `references/landing-rules.md` governs ticket branches: a READY verdict landed
-the same session, rounds bounded by evidence.
+the same session, rounds bounded by `requesting-code-review`'s
+`references/realistic-findings.md`.
 
 Read the [Full path](CADENCE.md#proportional-full-path) only for Full.
 

@@ -171,7 +171,9 @@ while IFS= read -r dir; do
     # 2026-10-16: +55 (875 to 930) for the landing review's base: the branch the PR points
     # at, retargeted first when landed, else the plan's open dependency, so a
     # stacked ticket is not reviewed for its parent's work.
-    requesting-code-review)        limit=930   ;;
+    # 2026-11-30: +60 (930 to 990) for the realistic-findings pointer and the
+    # `dropped` disposition: reviews stop on made-up edge cases and end (Felipe).
+    requesting-code-review)        limit=990   ;;
     # 2026-10-12: +213 for the rank-by-consequence rule, the mild-only
     # landing and the `settled` disposition (R22) (Felipe).
     # 2026-10-13: +63 for the `follow-up` disposition (R23) and the three-run cap.

@@ -31,7 +31,10 @@ it lands or splits. A landing verdict goes to `finishing-a-branch`
 
 Each reviewer is told to check the change against the spec, report any other
 defect, and answer the design question in `references/design-simplicity.md`:
-Is this the simplest correct version? The security lens
+Is this the simplest correct version? They, the prover and the refuter also
+read `references/realistic-findings.md`: a serious or catastrophic finding
+carries a reproduction or a realistic trigger, or it is recorded `dropped`;
+mild findings never start another round; two failed rounds, then prior art. The security lens
 (`references/security-lens.md`) is added when the diff touches
 authentication, secrets, tokens or payments. Neither sees the other's reply
 or your report. Each is also told to report only a wrong result, a
@@ -83,7 +86,7 @@ session it could not delete).
 | Verdict | Meaning |
 |---|---|
 | `READY` | Every reviewer finished and nothing it reported survived. |
-| `READY-WITH-FIXES` | Only mild findings. Fix them or record why not, check, record, land; no further review unless a fix changed behaviour. |
+| `READY-WITH-FIXES` | Only mild findings. Fix them or record why not, check, record, land; no further review. |
 | `NOT-READY` | At least one blocking finding (verified, unverified, promoted, unresolved or unjudged). Lands like `READY-WITH-FIXES` once every blocking finding is recorded `refuted`, `settled` or `follow-up`. |
 | `INCOMPLETE` | Something is missing: a launch dropped out, a reply was not parsed, a serious finding had no repro, a finding went unjudged, or the checkout changed. Never report it as a pass. |
 
@@ -109,4 +112,7 @@ for a finding that reopens a settled decision with no new argument; never for
 a reproduced, catastrophic or unranked finding (R22). And it takes
 `follow-up`, with the `reference` of the PR, issue or plan task that will
 carry an `unverified` serious finding whose repro passed on the unpatched
-copy, or had none (R23); a repro that failed, or never ran, is refused.
+copy, or had none (R23); a repro that failed, or never ran, is refused. On
+the same terms it takes `dropped`, with the `reason`, for a serious or
+catastrophic finding that names no realistic trigger; it costs no fix,
+ticket or round.

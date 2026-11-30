@@ -43,7 +43,10 @@ incomplete.
     fix as a unified diff that `git apply` accepts at the repository root,
     after which `command` passes. The script runs both itself, in a fresh
     copy, in a sandbox with no network and no writes outside the copy.
-  - `not_runnable`: why no command can show the failure.
+  - `not_runnable`: why no command can show the failure, and the realistic
+    trigger: who does what, in normal use of this product, to hit it (the
+    realistic findings text below). With no realistic trigger, say so; the
+    finding is then recorded `dropped`.
 
 Set unused fields to null.
 

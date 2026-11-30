@@ -48,8 +48,9 @@ is no pull request yet.
    allowed are the mild-finding fixes and a pushed merge of `origin/<base>` with
    green checks; a merge that needed conflict resolution gets one scoped Standard
    review of the resolution diff. Anything else is new work, which goes to a
-   follow-up pull request, and a READY head is never reviewed again unless
-   a fix changed behaviour.
+   follow-up pull request, and a READY head is never reviewed again: mild
+   findings never start another round (`requesting-code-review`'s
+   `references/realistic-findings.md`).
 
 3. **Build on `<main>`, or on the open branch the work depends on.** When a
    ticket needs code still on another open branch, branch from it and point
@@ -108,16 +109,22 @@ is no pull request yet.
    is landed by rule 4's test: make sure it points at `<main>`, fetch and merge
    `origin/<main>` in, run the checks, and finish it if its verdict still stands.
 
-6. **The review loop ends on evidence, not on a count.** Each landing starts
+6. **The review loop ends on evidence, and within two failed rounds.** Each landing starts
    with one whole-branch review against the merge base with `<base>`
    (`--base origin/<base>`), after `origin/<base>` has been merged in, never on a scoped
    diff of the last fix. Then rounds: in each, one implementer fixes every
    open finding (one fix wave with the whole list, never one fixer per
    finding), and one scoped re-review checks the fix diff (`--base` at the
    head the previous review saw).
+   - A re-review happens only for the fix to a serious or catastrophic
+     finding, and reviews only that fix. Mild findings never start another
+     round, and a serious or catastrophic finding with neither a reproduction
+     nor a realistic trigger is recorded `dropped` and costs no round
+     (`requesting-code-review`'s `references/realistic-findings.md`, the one
+     statement of both rules).
    - A round made progress when its review found at least one new reproduced
      finding, or a blocking finding was fixed and its failing check now
-     passes. Rounds continue while they make progress.
+     passes. Rounds continue while they make progress, up to the bound below.
    - A round with no new reproduced finding and no new green check is a
      stall. Stop there and adjudicate: one written disposition per open
      finding (`fixed`, `refuted`, `settled`, `follow-up`, or `ignored` by the
@@ -142,12 +149,12 @@ is no pull request yet.
    - A reproduced finding is always fixed, never deferred, unless the person
      says otherwise. A branch never lands over a known reproduced defect,
      whatever the round.
-   - After two rounds in a row whose re-review found new reproduced defects
-     in the fix itself, stop patching: the fixes are the problem. One
-     read-only diagnosis owner (`orch-debugger`, which never edits) finds why
-     before any third fix wave, and the history goes to the person. Repairs
-     and tests stay with one assigned implementer. The debugger's limit of
-     three hypotheses is a separate rule.
+   - After two rounds that still fail on the same change, there is no third
+     patch: the writer takes the approach from a named prior-art source, or
+     the simplest alternative the reviewer named; if neither is possible, the
+     coordinator reports the change as blocked with the finding, the two
+     failed fixes and the decision needed. `orch-debugger` (read-only) may be
+     asked why the fixes failed; repairs stay with one assigned implementer.
    - A finding the re-review raises on untouched code is recorded, not fixed
      in another round, unless it is reproduced and blocking; then it is fixed
      like any other.

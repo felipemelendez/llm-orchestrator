@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+- **Reviews stop raising made-up edge cases.** A serious or catastrophic
+  finding now needs a reproduction that was run, or a realistic trigger: who
+  does what, in normal use of the product, to hit it. Without either it is
+  recorded `dropped` (a new `orch-review.py record` disposition) and causes no
+  fix, ticket or round. Every reviewer, prover and refuter prompt carries the
+  rule, from `skills/requesting-code-review/references/realistic-findings.md`.
+- **Review loops end.** Mild findings never start another round, a re-review
+  looks only at the fix to a serious or catastrophic finding, and after two
+  rounds that still fail on the same change the writer takes a named
+  prior-art approach (or the reviewer's simpler alternative) instead of a
+  third patch, or the change is reported blocked.
+
 ## [0.20.1] - 2026-11-30 — agents are not cut off mid-job
 
 - **Agents are no longer cut off by a step limit.** The explorer, spec

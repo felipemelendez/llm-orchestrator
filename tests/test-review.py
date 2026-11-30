@@ -2364,6 +2364,36 @@ class ReviewTests(unittest.TestCase):
         rows = [row for row in self.outcome_rows() if row["row"] == "finding"]
         self.assertEqual([(row["finding"], row["disposition"]) for row in rows], [("codex-review-1", "follow-up")])
 
+    def test_dropped_records_an_unreproduced_serious_finding_with_no_realistic_trigger(self):
+        # Rule A (references/realistic-findings.md): a serious finding with neither a reproduction nor a
+        # realistic trigger is recorded dropped with its reason; a reproduced or mild one never is.
+        self.reviewer("claude", code_finding(), code_finding(line=1, summary="shown"),
+                      code_finding(line=1, summary="wording"))
+        self.prove({"code-review-1": proof(repro={"command": "true", "patch": FIX}), "code-review-2": proof(),
+                    "code-review-3": mild()})
+        review = self.review()
+        self.assertEqual([f["status"] for f in review["findings"]][::2], ["unverified", "mild"])
+        self.assertTrue(review["findings"][1]["reproduced"])
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "only a hostile caller with a forged clock reaches it"}
+        fixed = {"disposition": "fixed", "check": CHECK}
+        for case, why in (
+                ({"code-review-1": {"disposition": "dropped"}, "code-review-2": fixed, "code-review-3": fixed},
+                 "code-review-1: dropped needs the reason"),
+                ({"code-review-1": dropped, "code-review-2": dropped, "code-review-3": fixed},
+                 "code-review-2: dropped is for an unreproduced serious finding only (status verified)"),
+                ({"code-review-1": dropped, "code-review-2": fixed, "code-review-3": dropped},
+                 "code-review-3: dropped is for an unreproduced serious finding only (status mild)")):
+            with self.subTest(case=case):
+                dispositions.write_text(json.dumps(case))
+                result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(why, result.stderr)
+        dispositions.write_text(json.dumps({"code-review-1": dropped, "code-review-2": fixed, "code-review-3": fixed}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
+        rows = [row for row in self.outcome_rows() if row["row"] == "finding"]
+        self.assertEqual(rows[0]["disposition"], "dropped")
+
     def test_r23_follow_up_is_refused_for_a_mild_finding_and_for_a_repro_that_never_ran(self):
         self.scenario["codex"]["sandbox"] = False
         self.reviewer("claude", code_finding(), code_finding(line=1, summary="wording"))
@@ -2579,7 +2609,7 @@ class ReviewTests(unittest.TestCase):
         rules = self.invoke("record", "--rules", check_rc=0).stdout
         helped = self.invoke("record", "--help", check_rc=0).stdout
         for text in (rules, helped):
-            for kind in ("fixed", "refuted", "settled", "follow-up", "ignored"):
+            for kind in ("fixed", "refuted", "settled", "follow-up", "dropped", "ignored"):
                 self.assertIn(f'"disposition": "{kind}"', text)
             for fragment in ('"type": "file-line"', '"quote"', '"reference"', '"reason"', '"person_approved": true',
                              "security, privacy or data-integrity", "a reproduced finding"):
@@ -2603,8 +2633,10 @@ class ReviewTests(unittest.TestCase):
         for path in sorted(self.run_dir.glob("launches/*/instruction.txt")):
             rendered[str(path.relative_to(self.run_dir))] = path.read_text()
         self.assertEqual(len(rendered), 6)
+        realistic = (ROOT / "skills/requesting-code-review/references/realistic-findings.md").read_text().strip()
         for name, text in rendered.items():
             self.assertIn(snippet, text, name)
+            self.assertIn(realistic, text, name)
         # The question comes before the security lens, and without security it still comes.
         instruction = self.calls("codex", "codex-review")[0]["instruction"]
         self.assertLess(instruction.index("The change must implement the spec"), instruction.index(snippet))
