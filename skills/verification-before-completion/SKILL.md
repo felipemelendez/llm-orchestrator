@@ -41,8 +41,8 @@ L=$(orch_lib orch-detect.sh); [ -n "$L" ] && source "$L" || echo "orch-detect.sh
 orch_detect_cached "$PWD"
 ```
 
-Parse the `## Toolchain` section for `test=`, `typecheck=`, and `lint=` lines. Run the tests that
-cover the change (scope the `test=` command to them); the full suite is for hub changes and
+Parse the `## Toolchain` section for `test=`, `typecheck=`, and `lint=` lines. Run the detected
+`typecheck=` and `lint=` commands, and the tests that cover the change (scope the `test=` command to them); the full suite is for hub changes and
 release unless the project's laws say otherwise. If detection returns nothing, ask the project (`pnpm test <file>`, `cargo test <module>`,
 `tsc --noEmit`). Behavior claims may need a curl, a script, or a manual UI step with screenshot.
 

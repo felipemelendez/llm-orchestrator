@@ -26,9 +26,9 @@ Steps:
    Do NOT run any `build=` command unless the user explicitly requests it.
    If detection returns no `test=`/`typecheck=`/`lint=` lines, say so and report `Verification: BLOCKED` for that check; do not wait for an answer.
 
-3. Run detected commands in order: typecheck → lint → test. Stop on first failure.
+3. Choose the test scope first: if `$ARGUMENTS` is non-empty, that filter; otherwise the tests covering the change; the full `test=` command only for a hub change or a release.
 
-4. If `$ARGUMENTS` is non-empty, scope test runs to that filter. Otherwise scope them to the tests covering the change; run the full `test=` command only for a hub change or a release.
+4. Run detected commands once, in order: typecheck → lint → the scoped test. Stop on first failure.
 
 5. Capture the last meaningful line of each command (pass/fail count, error summary).
 

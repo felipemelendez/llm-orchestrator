@@ -55,7 +55,7 @@ returns a path inside a submodule, where `GIT_DIR != GIT_COMMON_DIR` also holds.
 
 ## Options
 
-When landing is authorized (the laws' Landing rule, a ruling, or the user's request), take option 1 without the menu. Otherwise present it; discard always needs the literal confirmation.
+An option the user supplied is honoured first (discard still needs the literal confirmation). With none supplied and landing authorized (the laws' Landing rule, a ruling, or the user's request), take option 1 without the menu. Only when neither applies, present it.
 
 ```
 1. Push and open PR (default)

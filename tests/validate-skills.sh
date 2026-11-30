@@ -161,8 +161,8 @@ while IFS= read -r dir; do
     # its base, refuse a local merge of a PR, discard from the ticket's own
     # worktree and hand the guarded delete to the person, stop on a fork or
     # abandoned dependency).
-    # 2026-11-30: +19 (1570 to 1589): authorized landing skips the options menu.
-    finishing-a-branch)            limit=1589  ;;
+    # 2026-11-30: +32 (1570 to 1602): a supplied option first, then authorized landing skips the menu.
+    finishing-a-branch)            limit=1602  ;;
     # 2026-10-11: +35, +35 and +40 for the design-simplicity check every review
     # asks (Felipe): the question, the finding kind and how a design finding is
     # handled are facts the three skills now carry, not narration.

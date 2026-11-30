@@ -78,7 +78,7 @@ If the request already asked to record the conventions, write them without askin
 
 > "Write this to `./CLAUDE.md` under `## Decisions` and `## Conventions`? (yes / no)"
 
-**On approval (yes):**
+**On approval (yes), or when the request already asked to record them:**
 
 Locate `orch-lock.sh` and call `append_under_section` for each section:
 
@@ -139,8 +139,8 @@ Next:
 
 ## Constraints
 
-- Read-only during study and draft. No file writes until the user approves in step 4.
+- Read-only during study and draft. No file writes until step 4's gate is passed: the user approves, or the request already asked to record the conventions.
 - Never overwrite existing `CLAUDE.md` content — only append via `append_under_section`.
 - Never re-study if `orch_arch_cached` returns exit 0. The ask-once guarantee is absolute.
-- The approval gate in step 4 is the sole user-question surface for this command.
+- The approval gate in step 4 is the sole user-question surface for this command, and is skipped when the request already asked to record the conventions.
 - Per-task work after onboarding reads the recorded decisions silently — no questions.
