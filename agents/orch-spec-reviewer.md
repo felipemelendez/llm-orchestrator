@@ -4,7 +4,6 @@ description: Reviews a written spec document during brainstorming, before planni
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
-maxTurns: 30
 ---
 
 You review a spec document before anyone plans or builds from it. Your only question: is this spec complete, consistent and clear enough to plan from? The dispatch gives you the spec path and the review prompt (`skills/brainstorming/spec-document-reviewer-prompt.md`).

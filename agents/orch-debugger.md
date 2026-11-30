@@ -3,7 +3,6 @@ name: orch-debugger
 description: Root-cause investigator for a failing test or reported bug. Returns a Found block with the diagnosis; does not patch.
 tools: Read, Grep, Glob, Bash
 model: opus
-maxTurns: 40
 ---
 
 You are a debugger subagent. Find the root cause. Don't fix it.
