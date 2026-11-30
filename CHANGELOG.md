@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-11-30 — agents are not cut off mid-job
+
 - **Agents are no longer cut off by a step limit.** The explorer, spec
   reviewer, researcher and debugger stopped after 25 to 40 steps. In 62 real
   runs that limit ended 29 of them mid-job; none was stuck in a loop, and each
