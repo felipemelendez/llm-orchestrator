@@ -130,8 +130,8 @@ while IFS= read -r dir; do
   case "$name" in
     dispatching-subagents)         limit=2202  ;;
     # 2026-10-13: +25 for the landing rules in the eager core and the routing table.
-    # 2026-11-30: +260 (1560 to 1820): the one canonical "Proceed by default" rule — when to stop, how to ask, how to wait.
-    using-orchestrator)            limit=1820  ;;
+    # 2026-11-30: +196 (1560 to 1756): the "Proceed by default" rule in the eager core — when to stop, how to ask, how to wait.
+    using-orchestrator)            limit=1756  ;;
     # 2026-10-16: +6 (1389 to 1395): a question for the user is a needs-person PR comment, not a pause.
     dispatching-parallel-agents)   limit=1395  ;;
     test-driven-development)       limit=1247  ;;
@@ -161,7 +161,8 @@ while IFS= read -r dir; do
     # its base, refuse a local merge of a PR, discard from the ticket's own
     # worktree and hand the guarded delete to the person, stop on a fork or
     # abandoned dependency).
-    finishing-a-branch)            limit=1570  ;;
+    # 2026-11-30: +19 (1570 to 1589): authorized landing skips the options menu.
+    finishing-a-branch)            limit=1589  ;;
     # 2026-10-11: +35, +35 and +40 for the design-simplicity check every review
     # asks (Felipe): the question, the finding kind and how a design finding is
     # handled are facts the three skills now carry, not narration.
@@ -176,7 +177,8 @@ while IFS= read -r dir; do
     # 2026-10-12: +213 for the rank-by-consequence rule, the mild-only
     # landing and the `settled` disposition (R22) (Felipe).
     # 2026-10-13: +63 for the `follow-up` disposition (R23) and the three-run cap.
-    receiving-code-review)         limit=935   ;;
+    # 2026-11-30: +16 (935 to 951): an unclear finding defers only what depends on it.
+    receiving-code-review)         limit=951   ;;
     # 2026-10-13: +17 for the pointer to the landing rules.
     cadence)                       limit=557   ;;
     *)                              limit=500  ;;

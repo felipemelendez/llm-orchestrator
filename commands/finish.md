@@ -30,7 +30,7 @@ Steps:
      `isCrossRepository`: build on the default branch, rule 4) uses that branch as `<base>`; the
      skill's option 1 says the rest.
 
-3. If `$ARGUMENTS` is empty, present the options menu with a one-line recommendation:
+3. If `$ARGUMENTS` is empty and landing is authorized (the laws' Landing rule, a ruling, or the user's request), take option 1 without a menu. Otherwise present the options menu with a one-line recommendation:
 
 ```
 1. Push and open PR (default)

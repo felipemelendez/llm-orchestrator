@@ -36,7 +36,7 @@ Steps:
 
 6. Detect manifests and install deps (only if a lockfile exists). Skip if user passed `--no-install`.
 
-7. Run baseline test command if obvious. If unclear, skip and ask.
+7. Run baseline test command if obvious. If unclear, skip it and say so in the report.
 
 8. Report:
 

@@ -11,7 +11,7 @@ Steps:
 1. Find the spec:
    - If `$ARGUMENTS` is a path, use it.
    - If it's "latest" or empty, pick the newest file in `docs/llm-orchestrator/specs/`.
-   - If no spec exists, invoke `brainstorming` and stop until a spec is written and approved.
+   - If no spec exists, invoke `brainstorming`. Continue once the spec is written; it needs a separate approval only when an owner-only decision remains open — authorized work does not.
 
 2. Invoke the `writing-plans` skill.
 

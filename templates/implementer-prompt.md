@@ -162,7 +162,7 @@ Ask:
 - Run the verify command as one plain foreground command, and paste the actual output line. Nothing watches you do it: a Stop hook reads the transcript and warns if a reply says PASS with no check behind it, and that is all. The honesty is yours to supply.
 - If something fails or produces unexpected results, report what happened honestly: do not silently retry, work around the issue, or modify tests and checks to force a passing result. A `BLOCKED` with one specific question is a good outcome; a `DONE` that is not true is the worst one. Some tests passing is not the task done.
 - Don't refactor adjacent code "while you're there".
-- Wait without polling: for a build, check run, lock or another process, use one blocking command (`gh pr checks <n> --watch`, `gh run watch <id>`, `wait <pid>`, or one `until <done>; do sleep 30; done` loop with a timeout), never a turn per check.
+- Wait without polling: for a build, check run, lock or another process, use one blocking command (`gh pr checks <n> --watch`, `gh run watch <id>`, or one bounded `until <done>; do sleep 30; done` loop; `wait <pid>` only inside the command that started the child), never a turn per check.
 - Reviewers ask: Is this the simplest correct version? (`skills/requesting-code-review/references/design-simplicity.md`.) Reuse what exists; anything more than the task needs is a finding against your work.
 - Don't invent new dependencies.
 - Apply the `// docs:` comment policy above. Brief findings beat training knowledge; if the brief contradicts an instinct, follow the brief.

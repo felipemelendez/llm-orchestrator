@@ -74,7 +74,7 @@ Produce a SHORT architecture summary containing:
 
 ### 4. Single approval gate (the ONLY place the user is asked)
 
-Show the full draft to the user exactly once. Ask:
+If the request already asked to record the conventions, write them without asking. Otherwise show the full draft to the user exactly once and ask:
 
 > "Write this to `./CLAUDE.md` under `## Decisions` and `## Conventions`? (yes / no)"
 

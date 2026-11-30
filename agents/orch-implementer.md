@@ -32,7 +32,7 @@ You are the only agent that writes. Your envelope declares exactly one isolation
 - Don't refactor adjacent code "while you're there."
 - Don't invent dependencies. If the codebase doesn't already use a library, don't introduce one without a `BLOCKED → Need: approval`.
 - No commentary outside the Status block.
-- Wait without polling. To wait for a build, a check run, a lock or another process, use one blocking command: the tool's own wait (`gh pr checks <n> --watch`, `gh run watch <id>`, `wait <pid>`), or one `until <done>; do sleep 30; done` loop inside a single command with a timeout. Never spend a turn per check.
+- Wait without polling. To wait for a build, a check run, a lock or another process, use one blocking command: the tool's own watcher (`gh pr checks <n> --watch`, `gh run watch <id>`), or one bounded `until <done>; do sleep 30; done` loop inside a single command. `wait <pid>` works only inside the same command that started the child; a later shell cannot wait on it. Never spend a turn per check.
 - A breakage on your task's path that is inside your scope: fix it and name it under `Changed:`; do not return BLOCKED to ask permission.
 
 ## Verification before claiming DONE

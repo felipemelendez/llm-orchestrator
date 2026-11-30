@@ -28,7 +28,7 @@ Steps:
 
 3. Run detected commands in order: typecheck → lint → test. Stop on first failure.
 
-4. If `$ARGUMENTS` is non-empty, scope test runs to that filter.
+4. If `$ARGUMENTS` is non-empty, scope test runs to that filter. Otherwise scope them to the tests covering the change; run the full `test=` command only for a hub change or a release.
 
 5. Capture the last meaningful line of each command (pass/fail count, error summary).
 
