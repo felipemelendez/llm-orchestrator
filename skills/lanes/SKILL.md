@@ -45,10 +45,10 @@ names a project script, `start` and `restart` take the lane's account from its
 ## Loop
 
 1. Start with `orch-lane.sh status`; there is no handoff file and nothing to
-   set up. With no lead recorded, your first `add` or `start` records you. If
-   `status` says another session is the lead, run `orch-lane.sh takeover` only
-   when the owner asked you to carry on the lanes or that session is no longer
-   running in `claude agents --json --all`; otherwise leave the lanes to it.
+   set up. Your first `add` or `start` records you as the lead unless another
+   lead is still running; the script decides that, and refuses you if one is.
+   Then run `orch-lane.sh takeover` only when the owner asked you to carry on
+   the lanes; otherwise leave them to that lead.
    If `status` later says you are not the recorded lead, a newer lead took
    over: stop acting on lane messages, start and land nothing, and tell the
    owner once.
@@ -83,10 +83,11 @@ that starts using lanes is the lead. Lanes send their messages to its recorded
 name. A lead in bypass-permissions mode would hold those messages; use
 default, acceptEdits or auto.
 
-The plugin's `StopFailure` hook restarts a stalled lead. At its usage limit, a
-new lead starts on the next account; on any other failure the same session is
-resumed once, then replaced. A lane handing in starts a new lead if the
-recorded one is gone. The owner gets a notification each time. A restarted
+The plugin's `StopFailure` hook watches the lead. At its usage limit, a new
+lead starts on the next account. On any other API error the session the owner
+sits in is left alone: he is told, and it carries on at the next lane message
+or anything he types. A background lead is resumed once, then replaced. A lane
+handing in starts a new lead if the recorded one is gone. The owner gets a notification each time. A restarted
 lead is a background session named `lead`: open it with `claude agents`, then
 attach, or open `claude` and say to carry on.
 

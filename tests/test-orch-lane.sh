@@ -22,7 +22,7 @@ fail() { printf '  %s✗%s %s\n    %s\n' "$RED" "$RESET" "$1" "${2:-}"; FAIL=$((
 TMP="$(mktemp -d)"
 trap 'cd /; rm -rf "${TMP}"' EXIT
 export ORCH_HOME="${TMP}/orch"
-unset CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR ORCH_LANE_ENV ORCH_LANE   # this suite may itself run inside a session
+unset CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR ORCH_LANE_ENV ORCH_LANE ORCH_LEAD   # this suite may itself run inside a session
 REPO="${TMP}/repo"
 mkdir -p "${REPO}" "${TMP}/bin"
 git init -q --bare -b main "${TMP}/origin.git"
@@ -39,7 +39,7 @@ git checkout -q -b feature; echo f > feature.txt; git add feature.txt; git commi
 export STUB_DIR="${TMP}"
 cat > "${TMP}/bin/claude" <<'STUB'
 #!/usr/bin/env bash
-{ printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf ' CWD=%s CFG=%s\n' "$PWD" "${CLAUDE_CONFIG_DIR:-}"; } >> "${STUB_DIR}/calls.log"
+{ printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf '%s' "${ORCH_LANE:+ LANE=${ORCH_LANE}}"; printf ' CWD=%s CFG=%s\n' "$PWD" "${CLAUDE_CONFIG_DIR:-}"; } >> "${STUB_DIR}/calls.log"
 case "$1" in
   agents) [[ -f "${STUB_DIR}/agents-fail" ]] && exit 1
           [[ -f "${STUB_DIR}/agents-fail-other" && "${CLAUDE_CONFIG_DIR:-}" == "${STUB_DIR}/other" ]] && exit 1; cat "${STUB_DIR}/agents.json" 2>/dev/null || echo '[]'; exit 0 ;;
@@ -397,13 +397,18 @@ st="$(CLAUDE_CODE_SESSION_ID=lead-one run status 2>&1)"
 st="$(CLAUDE_CODE_SESSION_ID=lead-two run status 2>&1)"
 [[ "$st" != *"not the recorded lead"* && "$(printf '%s\n' "$st" | tail -n 1)" == "ready and unassigned: "*"L2"* ]] \
   && ok "the recorded lead is not told so, and status still ends with the ready line" || fail "current lead" "$st"
+cp "${TMP}/agents.json" "${TMP}/agents.keep"
+echo '[{"id":"lead-two","sessionId":"lead-two","name":"two","kind":"interactive","state":"working","pid":9}]' > "${TMP}/agents.json"
 for c in "start L2" "fix L1 x" "restart L1" "done L1"; do
   : > "${TMP}/calls.log"
   # shellcheck disable=SC2086
   err="$(CLAUDE_CODE_SESSION_ID=lead-one run $c 2>&1)"; rc=$?
-  [[ $rc -ne 0 && "$err" == *"not the recorded lead (lead-two)"* && ! -s "${TMP}/calls.log" ]] \
-    && ok "the retired lead is refused: ${c%% *}" || fail "retired ${c%% *}" "rc=$rc $err"
+  [[ $rc -ne 0 && "$err" == *"not the recorded lead (lead-two)"* ]] && ! grep -qv '^CALL \[agents\]' "${TMP}/calls.log" \
+    && ok "while the recorded lead is running, another session is refused: ${c%% *}" || fail "retired ${c%% *}" "rc=$rc $err"
 done
+cp "${TMP}/agents.keep" "${TMP}/agents.json"
+err="$(ORCH_LANE=L1 CLAUDE_CODE_SESSION_ID=lane-sess run takeover 2>&1)"; rc=$?
+[[ $rc -ne 0 && "$err" == *"never the lead"* ]] && grep -qx 'session: lead-two' "${LANES}/lead" && ok "takeover from a lane is refused" || fail "lane takeover" "rc=$rc $err"
 run takeover abcd1234 >/dev/null 2>&1
 st="$(CLAUDE_CODE_SESSION_ID=abcd1234-5678-4c00-8de8-37be4133bd33 run status 2>&1)"
 [[ "$st" != *"not the recorded lead"* ]] && ok "a lead recorded by its short id is still the lead" || fail "short id lead" "$st"
@@ -430,7 +435,9 @@ rmdir "${LANES}/lead-restart.claim"
 [[ "$out" == "lead: lead-b (session 99999999-zzzz)" ]] && ! grep -q '\[--bg\]' "${TMP}/calls.log" \
   && ok "a second lane does not start a second lead: it waits for the first one's and prints it" || fail "lead claim" "$out"
 echo 22222222 > "${TMP}/next-id"; : > "${TMP}/calls.log"; : > "${TMP}/notify.log"
-out="$(run lead-stalled --from-lane L1 2>&1)"
+out="$(ORCH_LANE=L1 run lead-stalled --from-lane L1 2>&1)"
+grep -q '^CALL \[--bg\] \[--name\] \[lead\]' "${TMP}/calls.log" && ! grep -q '^CALL \[--bg\] \[--name\] \[lead\].* LANE=' "${TMP}/calls.log" \
+  && ok "a lead started by a lane does not get that lane's ORCH_LANE" || fail "lead inherits ORCH_LANE" "$(cat "${TMP}/calls.log")"
 L2SID="22222222-7de3-4c00-8de8-37be4133bd33"
 [[ "$out" == "lead: lead (session ${L2SID})" ]] && grep -qx "session: ${L2SID}" "${LANES}/lead" && grep -qx "name: lead" "${LANES}/lead" && [[ ! -d "${LANES}/lead-restart.claim" ]] \
   && ok "a lane that finds the lead gone starts a new one, which is recorded and printed" || fail "lead from lane" "$out"
@@ -534,6 +541,20 @@ echo "[${PLAIN}]" > "${TMP}/agents.json"; : > "${TMP}/calls.log"
 out="$(run lead-stalled --from-lane P1 2>&1)"
 [[ "$out" == "lead: repo-f9 (session ${PSID})" ]] && ! grep -q '\[--bg\]' "${TMP}/calls.log" \
   && ok "a lane handing in is told the lead's recorded name, and nothing is started while it runs" || fail "hand-in name" "$out"
+echo "[${PLAIN}]" | sed 's/repo-f9/renamed/' > "${TMP}/agents.json"
+[[ "$(run lead-stalled --from-lane P1 2>&1)" == "lead: renamed (session ${PSID})" ]] && ok "a renamed lead: hand-in gets the name it has now" || fail "hand-in live name"
+CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
+grep -qx 'name: renamed' "${LANES}/lead" && ok "the lead's own takeover refreshes its recorded name" || fail "takeover refresh" "$(cat "${LANES}/lead")"
+echo '[]' > "${TMP}/agents.json"; touch "${LANES}/lead-off"
+[[ "$(run lead-stalled --from-lane P1 2>&1)" == "lead: renamed (session ${PSID})" ]] && ok "a lead that is not listed: the recorded name is used" || fail "hand-in fallback name"
+rm -f "${LANES}/lead-off"
+out="$(CLAUDE_CODE_SESSION_ID=fresh-0001 run add P3 "Later" 2>&1)"
+grep -qx 'session: fresh-0001' "${LANES}/lead" && [[ "$out" == *"added P3"* ]] && ok "the recorded lead is no longer running: a plain session that adds a task becomes the lead" || fail "stale lead add" "$out"
+echo "[${PLAIN}]" > "${TMP}/agents.json"
+CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null; echo '[]' > "${TMP}/agents.json"; echo bbbb0003 > "${TMP}/next-id"
+out="$(CLAUDE_CODE_SESSION_ID=fresh-0002 run start P3 2>&1)"
+grep -qx 'session: fresh-0002' "${LANES}/lead" && grep -qx 'status: running' "${LANES}/P3.task" && ok "and one that starts a task is not refused over the stale record" || fail "stale lead start" "$out"
+echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
 grep -q 'lead: <name> (session <id>)' "${ROOT}/skills/lanes/references/lane.md" && ! grep -q 'session named `lead`' "${ROOT}/skills/lanes/references/lane.md" \
   && ok "the lane page sends the hand-in to that printed name, not to a session named lead" || fail "lane page name"
 
@@ -554,9 +575,13 @@ printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | ORCH_LANE=P1 pho
 printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | ORCH_LEAD=1 phook; sleep 1
 [[ ! -s "${TMP}/calls.log" ]] && ok "in a replacement lead (ORCH_LEAD set) it leaves the failure to that session's own settings hook" || fail "hook double fire" "$(cat "${TMP}/calls.log")"
 : > "${TMP}/notify.log"
-printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | phook
-wait_for 'grep -q "stopped on an error (server_error) and was resumed" "${TMP}/notify.log"' && grep -q "^CALL \[--resume\] \[${PSID}\] \[--bg\]" "${TMP}/calls.log" \
-  && ok "the recorded lead's own failure: its session is resumed and the owner is told" || fail "hook lead" "$(cat "${TMP}/calls.log" "${TMP}/notify.log")"
+out="$(CLAUDE_CODE_SESSION_ID="${PSID}" ORCH_HOME="${TMP}/orch4" run takeover 2>&1)"; : > "${TMP}/calls.log"
+printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | ORCH_HOME="${TMP}/orch4" phook; sleep 1
+[[ -s "${TMP}/orch4/sessions/${HASH}/lanes/lead" && ! -s "${TMP}/calls.log" && ! -s "${TMP}/notify.log" ]] && ok "the recorded lead with no open task: nothing" || fail "hook no open task" "$out $(cat "${TMP}/calls.log" "${TMP}/notify.log")"
+printf '{"session_id":"%s","error":"overloaded"}' "${PSID}" | phook
+wait_for 'grep -qx "The lead of repo stopped on an API error (overloaded). It carries on when a lane reports or when you type anything in it." "${TMP}/notify.log"' \
+  && sleep 1 && ! grep -q '\[--resume\]\|\[--bg\]\|\[stop\]' "${TMP}/calls.log" && grep -qx "session: ${PSID}" "${LANES}/lead" \
+  && ok "an interactive lead on an API error: the owner is told, and it is not stopped, resumed or replaced" || fail "hook interactive lead" "$(cat "${TMP}/calls.log" "${TMP}/notify.log")"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [[ $FAIL -eq 0 ]] || { printf 'failed: %s\n' "${FAILED[*]}"; exit 1; }

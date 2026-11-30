@@ -87,6 +87,7 @@ is_lead() {
 }
 require_lead() {
   [[ -z "${AUTO:-}" ]] || return 0   # the script's own restart of a lane at its limit
+  ensure_lead
   is_lead || die "this session is not the recorded lead ($(get "${LANES}/lead" session)): it does nothing with lane messages. To take over: orch-lane.sh takeover"
 }
 
@@ -361,7 +362,6 @@ cmd_start() {
       *) die "unknown argument '$1' for start" 2 ;;
     esac
   done
-  ensure_lead
   require_lead
   local f; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}; add it with: orch-lane.sh add ${id} \"<title>\""
@@ -496,9 +496,16 @@ record_lead() {
 }
 
 # ensure_lead: the lead is whoever starts using lanes. With no lead recorded,
-# the session running `add` or `start` is recorded; a lane never is.
+# or a recorded lead whose session is no longer running, the session running
+# the command is recorded; a lane never is. Only a lead that is still running
+# keeps another session out.
 ensure_lead() {
-  [[ -z "$(get "${LANES}/lead" session)" && -n "${CLAUDE_CODE_SESSION_ID:-}" && -z "${ORCH_LANE:-}" ]] || return 0
+  local old; old="$(get "${LANES}/lead" session)"
+  [[ -n "${CLAUDE_CODE_SESSION_ID:-}" && -z "${ORCH_LANE:-}" ]] || return 0
+  if [[ -n "${old}" ]]; then
+    case "${CLAUDE_CODE_SESSION_ID}" in "${old}"*) return 0 ;; esac
+    ! lead_alive "${old}" "$(get "${LANES}/lead" config_dir)" || return 0
+  fi
   cmd_takeover
 }
 
@@ -510,8 +517,10 @@ lead_label() {
 
 # say_lead: the line a lane reads for where to send its message.
 say_lead() {
-  local s n; s="$(get "${LANES}/lead" session)"; n="$(get "${LANES}/lead" name)"
-  [[ -n "${n}" ]] || n="$(session_name "${s}" "$(get "${LANES}/lead" config_dir)")"
+  local s n; s="$(get "${LANES}/lead" session)"
+  # The name it has now (a session can be renamed); the recorded one if it is not listed.
+  n="$(session_name "${s}" "$(get "${LANES}/lead" config_dir)")"
+  [[ -n "${n}" ]] || n="$(get "${LANES}/lead" name)"
   if [[ -n "${n}" ]]; then printf 'lead: %s (session %s)\n' "${n}" "${s}"
   else printf 'lead: session %s has no recorded name; find its name in: claude agents --json --all\n' "${s}"; fi
 }
@@ -553,6 +562,7 @@ new_lead() {
     while [[ "$(get "${LANES}/lead" session)" == "${old}" && ${n} -lt 120 ]]; do sleep 0.5; n=$((n + 1)); done
     say_lead; return 0
   fi
+  unset ORCH_LANE   # a lane starting it must not hand the lead its own lane id: that would silence the lead's hooks
   case "${oldcfg}" in default) unset CLAUDE_CONFIG_DIR ;; "") ;; *) export CLAUDE_CONFIG_DIR="${oldcfg}" ;; esac
   oldshort="$(lane_field "$(agents_json 2>/dev/null || printf '[]')" "${old}" id 2>/dev/null)"
   prompt="You are the new lead of $(basename "${REPO_ROOT}"): the earlier lead ${why}. Use the lanes skill. Run ${SCRIPT_DIR}/orch-lane.sh takeover, then ${SCRIPT_DIR}/orch-lane.sh status, and carry on landing and starting lanes."
@@ -606,7 +616,13 @@ cmd_lead_stalled() {
     new_lead "${old}" "${cfg}" "${new}" "${tried}" "met its usage limit" >/dev/null
     exit 0
   fi
-  # Any other failure: carry on in the same session once; a second failure within ten minutes gets a new lead.
+  # Any other failure. The session the owner sits in is never stopped or moved
+  # to the background: only a lead listed as a background session is resumed.
+  if [[ "$(lane_field "$(in_cfg "${cfg}" agents_json 2>/dev/null || printf '[]')" "${old}" kind)" != "background" ]]; then
+    notify "The lead of $(basename "${REPO_ROOT}") stopped on an API error (${err:-unknown}). It carries on when a lane reports or when you type anything in it."
+    exit 0
+  fi
+  # A background lead: carry on in the same session once; a second failure within ten minutes gets a new lead.
   if [[ "$(get "${stamp}" session)" == "${old}" && $(( $(date +%s) - $(get "${stamp}" at) )) -lt 600 ]]; then
     new_lead "${old}" "${cfg}" "" "${tried}" "failed twice (${err:-an API error})" >/dev/null
     exit 0
@@ -628,6 +644,7 @@ cmd_lead_stalled() {
 # is retired.
 cmd_takeover() {
   local sid="${1:-${CLAUDE_CODE_SESSION_ID:-}}" old name
+  [[ -z "${ORCH_LANE:-}" ]] || die "a lane (${ORCH_LANE}) is never the lead; nothing was recorded"
   [[ -n "${sid}" ]] || die 'usage: orch-lane.sh takeover <session-id>  (CLAUDE_CODE_SESSION_ID is not set here; your id is the sessionId of your row in: claude agents --json --all)' 2
   [[ "${sid}" =~ ^[A-Za-z0-9-]+$ ]] || die "a session id uses only letters, digits and dashes; got '${sid}'" 2
   old="$(get "${LANES}/lead" session)"
@@ -635,9 +652,7 @@ cmd_takeover() {
     "") ;;
     "${old}"*)   # a restarted lead's own takeover: its account and history stand
       rm -f "${LANES}/lead-off"
-      if [[ -z "$(get "${LANES}/lead" name)" ]]; then
-        name="$(session_name "${sid}")"; [[ -z "${name}" ]] || set_fields "${LANES}/lead" name "${name}"
-      fi
+      name="$(session_name "${sid}")"; [[ -z "${name}" ]] || set_fields "${LANES}/lead" name "${name}"
       printf 'lead is still session %s\n' "${old}"; return 0 ;;
   esac
   name="$(session_name "${sid}")"

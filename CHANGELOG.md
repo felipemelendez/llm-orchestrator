@@ -13,6 +13,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   which `lead-stalled --from-lane` now prints as `lead: <name> (session <id>)`;
   nothing assumes a session named `lead`. `orch-lane.sh lead-settings` is
   removed, and the notifications say to open `claude` and say to carry on.
+  A record of a lead that is no longer running never refuses anyone: the next
+  session to use lanes is recorded in its place. Only a lead that is still
+  running keeps another session out. `takeover` from a lane is refused.
+- **Lanes: the session you sit in is never taken away.** On an API error
+  other than a usage limit, an interactive lead is not stopped, resumed or
+  replaced: you get one notification, and it carries on when a lane reports or
+  when you type anything in it. Only a background replacement lead is resumed
+  once, then replaced. Usage limits are handled as before.
 - **Lanes: the stalled-lead hook ships in the plugin.** `hooks/hooks.json`
   has a `StopFailure` entry that runs `orch-lane.sh lead-stalled --plugin`. In
   a lane, outside Git, in a project with no lanes ledger, with no open task,

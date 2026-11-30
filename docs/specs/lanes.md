@@ -95,8 +95,11 @@ Rules, each with what makes it true:
    plain session has a default one, the folder name plus two characters) go to the ledger's `lead` file. A lane
    (`ORCH_LANE` set) is never recorded. Lanes address the lead by that recorded name. With `crossSessionInbound`
    unset, a lead in default, acceptEdits or auto mode receives the messages of lanes (auto) with no setting; a
-   lead in bypass mode would hold them. A later session takes over with `takeover` when the owner asks it to
-   carry on or the recorded lead is no longer running. `status` begins with the recorded
+   lead in bypass mode would hold them. When the recorded lead is no longer running (`lead_alive`, asked of
+   the lead's own account folder), the next session to `add`, `start`, `fix`, `restart` or `done` is recorded in
+   its place and carries on: a stale record never refuses anyone. While the recorded lead is running, another
+   session is refused, and takes over with `takeover` only when the owner asks it to
+   carry on. `status` begins with the recorded
    lead, and tells a session with a different id that it is not the lead and does nothing with lane messages;
    `start`, `fix`, `restart` and `done` refuse that session outright, and the lead runs `status` first on every
    lane message. The recorded id is matched as a prefix, so the short id works. The
@@ -301,7 +304,11 @@ daemon and no polling; two triggers, both ending in `orch-lane.sh lead-stalled`:
    or not that session loads the plugin. On `rate_limit` it starts a new
    lead on the next account the script offers (asked as `lead`, with the lead's `tried`); with none, it only
    notifies, and the lead continues by itself when its limit resets: it keeps the default
-   `autoContinueAtUsageLimit`, which with one account is the only recovery (a lead replaced meanwhile is refused). On any other error it stops the lead's process and runs `claude --resume <session> --bg "<carry on>"`
+   `autoContinueAtUsageLimit`, which with one account is the only recovery (a lead replaced meanwhile is refused). On any other error, a lead that
+   `claude agents --json` does not list with `kind` `background` (the session the owner sits in) is never
+   stopped, resumed or replaced (owner, 2026-11-30: overloaded errors are common, and that would take his
+   terminal session away): one notification says it stopped on an API error and carries on when a lane reports
+   or when he types anything in it. A background lead (a replacement) is stopped and resumed with `claude --resume <session> --bg "<carry on>"`
    with no other flags (the form `fix` uses; `claude --help`: "continues that session in the background under the
    same ID, or starts a copy and says so"), once; a copy is stopped. A second failure of the same session within
    ten minutes, or a resume that did not continue it, starts a new lead on the same account.
@@ -418,7 +425,7 @@ numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKT
 4. The lane opens a draft PR at its first commit, ends with the card as PR body, and its message wakes the lead.
 5. `orch-lane.sh fix T1 "<words>"` resumes the same session id and the lane acts on the words.
 6. A second session that is not the recorded lead is refused by `start` and starts nothing.
-7. A successor `lead` session, given only "continue", runs `status`, names every running lane, unread card and
+7. A successor session, given only "continue", runs `status`, names every running lane, unread card and
    ready task, re-subscribes to idle notices, and can `done` a lane the earlier lead started.
 8. Stopping a lane shows it as died in `status`; three non-limit failures set `escalated` with an `owner.md` entry
    (not yet built). A simulated limit marks the task `at-limit`, and `restart` starts a fresh session on the same

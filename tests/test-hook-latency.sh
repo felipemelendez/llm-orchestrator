@@ -157,9 +157,11 @@ check_latency "orch-verify-gate.sh"         "$TRANSCRIPT_EVENT"
 ORCH_RETRY_CAP=1 check_latency "orch-retry-cap.sh" "$TRANSCRIPT_EVENT"
 check_latency "orch-stop.sh"                "$TRANSCRIPT_EVENT"
 # The lanes StopFailure hook runs in every session. Timed on the path nearly
-# all of them take: no lanes ledger for this project, so it exits at once.
+# all of them take: a git repository with no lanes ledger, so it exits after
+# the project hash and one file test.
 LANE_EVENT="$TMP/stop-failure.json"; printf '{"session_id":"latency","hook_event_name":"StopFailure","error":"server_error"}' > "$LANE_EVENT"
-LANE_RUN="$TMP/lane-run.sh"; printf 'exec bash "%s" lead-stalled --plugin\n' "${ROOT}/scripts/orch-lane.sh" > "$LANE_RUN"
+LANE_RUN="$TMP/lane-run.sh"; git init -q "$TMP/lane-repo"
+printf 'cd "%s" && exec bash "%s" lead-stalled --plugin\n' "$TMP/lane-repo" "${ROOT}/scripts/orch-lane.sh" > "$LANE_RUN"
 ms=$(time_hook "$LANE_RUN" "$LANE_EVENT")
 if (( ms < BUDGET_MS )); then ok "orch-lane.sh lead-stalled with no ledger: ${ms}ms (< ${BUDGET_MS}ms)"
 else fail "orch-lane.sh lead-stalled with no ledger: ${ms}ms" "exceeds ${BUDGET_MS}ms budget"; fi

@@ -194,7 +194,8 @@ while IFS= read -r dir; do
     # stalled lead, `lead-off`, and how the owner opens a restarted lead (Felipe).
     # 2026-11-30: +61 (781 to 842): no start line; the lead is whoever starts using lanes, when a
     # fresh session takes over, and the bypass-mode note (Felipe: "I just want to be able to start Claude").
-    lanes)                         limit=842   ;;
+    # 2026-11-30: +21 (842 to 863): an interactive lead is never stopped on an API error (Felipe).
+    lanes)                         limit=863   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then
@@ -443,6 +444,17 @@ print(d['plugins'][0].get('version',''))" 2>/dev/null)
   done < <(command grep -rn --include='*.md' -e 'Version `[0-9][0-9.]*`' "$ROOT" 2>/dev/null \
            | command grep -v "$ROOT/docs/llm-orchestrator/" | command grep -v "$ROOT/CHANGELOG.md" \
            | command grep -v "$ROOT/.claude/worktrees/")
+fi
+
+# Lanes are chosen without being asked: that rests on these two texts, so they are pinned.
+if ! command grep -q '^| .*pull request.*| `lanes` |$' "$ROOT/skills/using-orchestrator/SKILL.md"; then
+  echo "FAIL: skills/using-orchestrator/SKILL.md has no routing row that sends separate tickets or pull requests to \`lanes\`"
+  fail=1
+fi
+lanes_desc=$(sed -n 's/^description: //p' "$ROOT/skills/lanes/SKILL.md" | head -n 1)
+if [[ "$lanes_desc" != "Use when"* || "$lanes_desc" != *ticket* || "$lanes_desc" != *"pull request"* ]]; then
+  echo "FAIL: the lanes skill description must start with 'Use when' and name separate tickets and pull requests"
+  fail=1
 fi
 
 if (( fail == 0 )); then

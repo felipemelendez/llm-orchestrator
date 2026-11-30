@@ -43,7 +43,7 @@ Then make sure there is a lead to tell. Run
 `bash <plugin>/scripts/orch-lane.sh lead-stalled --from-lane <id>`, where
 `<plugin>` is the folder three levels above this page. It prints
 `lead: <name> (session <id>)`: the lead now, or a new one it started because
-the recorded lead was gone. If it prints nothing, no lead is recorded: the
+the recorded lead was gone. If it prints nothing, no lead can be reached now: the
 card on your pull request is the hand-in, and you end here.
 
 Then send one message with `SendMessage` to the session of that name. Take the
