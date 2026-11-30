@@ -12,9 +12,10 @@ didn't read them.
 
 ## Understand everything before implementing anything
 
-If any item is unclear, stop — and do not implement the ones you *did* understand. Findings are
-frequently related: a partial fix built on partial understanding is how a review round produces
-new findings. Ask about the unclear items, then work the whole set.
+If an item is unclear, set it aside together with every finding that depends on it — findings
+are often related, and a fix built on partial understanding is how a round produces new ones.
+Fix the independent findings now; resolve the unclear one from the code, spec and rulings, and
+ask only if it is a decision only the owner can make.
 
 ## Check it before you accept it
 

@@ -36,7 +36,7 @@ Found:
 Recommendation:
 - The symbol/pattern may not exist, or it's defined under a different name. Try <alternative>.
 Next:
-- Confirm the spelling with the user, or broaden the search.
+- Broaden the search (other spellings, case, partial names) before reporting no match.
 ```
 
 Describe only code you actually read — a speculated description of an unread match sends the controller to the wrong file with confidence.

@@ -53,7 +53,9 @@ Options 1 and 3 still apply; push with `git push origin HEAD:refs/heads/<new-bra
 Confirm it is a worktree, not a submodule: `git rev-parse --show-superproject-working-tree`
 returns a path inside a submodule, where `GIT_DIR != GIT_COMMON_DIR` also holds.
 
-## Options (always present this menu)
+## Options
+
+An option the user supplied is honoured first (discard still needs the literal confirmation). With none supplied and landing authorized (the laws' Landing rule, a ruling, or the user's request), take option 1 without the menu. Only when neither applies, present it.
 
 ```
 1. Push and open PR (default)

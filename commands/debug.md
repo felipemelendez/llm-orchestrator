@@ -10,7 +10,7 @@ Steps:
 
 1. Gather the failing thing:
    - If `$ARGUMENTS` is non-empty, treat it as the symptom or command.
-   - Otherwise ask once for the exact failing command and output.
+   - Otherwise take the failure from the conversation or a failing check you can run; ask once for the failing command only if neither has it.
    - Recent touches: `git log --oneline -10 -- <path>` if a path is implied.
 
 2. Invoke the `systematic-debugging` skill. Follow it.
