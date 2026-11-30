@@ -5,6 +5,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+- **Lanes: a lane at its usage limit is marked and restarted.** Lane settings
+  now carry `autoContinueAtUsageLimit: false` and a `StopFailure` hook
+  (matcher `rate_limit`) that marks the task `at-limit` in the ledger.
+  `orch-lane.sh status` shows it with the command to run, and the new
+  `orch-lane.sh restart <id>` stops the old session and starts a fresh one on
+  the same worktree and branch, told to read the ticket, `git log`,
+  `git status` and the pull request and carry on. A limit does not count as an
+  attempt. If `ORCH_LANE_ENV` names a project script, its `KEY=VALUE` output
+  chooses the account for `start` and `restart`.
+- **Lanes: one lead at a time, on record.** `orch-lane.sh takeover` records
+  the lead's session id in the ledger. `status` names it, and tells any other
+  session that it is not the lead and does nothing with lane messages.
+- **Lanes: project lane settings.** `.llm-orchestrator/lane-settings.json` in
+  the project is merged over the lane template (deny rules append), so a
+  project can turn off plugins and MCP servers lanes do not need and set
+  `fallbackModel`.
+- **Lanes: a hand-in card is at most 1,200 characters.**
+
 ## [0.21.0] - 2026-11-30 — agents keep going, reviews stay real, lanes
 
 - **Lanes: one lead session, one background session per ticket.** The new

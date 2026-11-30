@@ -10,7 +10,8 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 
 ## Rules
 
-1. One lead, the session named `lead`. Any other session starts nothing.
+1. One lead: the session named `lead` that the ledger records. Any other
+   session starts nothing and does nothing with lane messages.
 2. The lead plans and lands; it never writes code.
 3. Only the lead lands, one at a time. Lanes cannot merge or push to the base.
 4. Only the lead talks to the owner. A lane brings its question to the lead.
@@ -24,17 +25,28 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 |---|---|
 | `add <id> "<title>" [--ticket <path>] [--blocked-by <id,id>]` | adds a ready task |
 | `start <id> [--model <m>]` | worktree `orch/lanes/<id>` from the fetched base branch, session `lane-<id>` |
-| `status` | each lane's state and pull request, owner questions; last line says what is ready |
+| `status` | the recorded lead, each lane's state and pull request, owner questions; last line says what is ready |
 | `fix <id> "<what>"` | continues a finished lane's session with your words |
+| `restart <id> [--model <m>]` | stops the lane's session and starts a fresh one on the same worktree and branch |
+| `takeover` | records this session as the lead; any earlier lead is retired |
 | `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree, files the task |
 
 If `.llm-orchestrator.json` sets `roles.writer.model`, pass it as `--model`. Questions for the owner go in
 `owner.md` in the ledger folder (`~/.llm-orchestrator/sessions/<hash>/lanes/`),
 one complete `## ` heading each.
 
+A project's `.llm-orchestrator/lane-settings.json` is merged over the lane
+settings (fewer plugins or MCP servers, `fallbackModel`). If `ORCH_LANE_ENV`
+names a project script, `start` and `restart` take the lane's account from its
+`KEY=VALUE` output.
+
 ## Loop
 
-1. `orch-lane.sh status`. A fresh lead starts here; there is no handoff file.
+1. A fresh lead starts here; there is no handoff file. Look in
+   `claude agents --json --all` for another session named `lead`, then run
+   `orch-lane.sh takeover`, then `orch-lane.sh status`. If `status` ever says
+   you are not the recorded lead, a newer lead took over: stop acting on lane
+   messages, start and land nothing, and tell the owner once.
 2. Start every task on the `ready and unassigned:` line unless you have a
    written reason to hold it. No fixed number of lanes.
 3. After each start, `SendMessage` to `lane-<id>` asking to be notified when
@@ -52,7 +64,10 @@ one complete `## ` heading each.
    `fix <id> "continue; write your card when done"`. `failed` or `stopped`:
    `fix <id> "continue"`. A `working` or `blocked` lane takes words by
    `SendMessage`; a `blocked` one may wait on a prompt (`claude attach <id>`).
-7. After a reboot, restart dead lanes one per command.
+7. `at-limit`: the lane met its account's usage limit and will not wake by
+   itself. Run the `orch-lane.sh restart <id>` that `status` prints; the new
+   session carries on from the worktree and the pull request.
+8. After a reboot, restart dead lanes one per command.
 
 ## Starting the lead
 
