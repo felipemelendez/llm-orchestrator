@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=scripts/lib/orch-project.sh
 . "${SCRIPT_DIR}/lib/orch-project.sh"
@@ -71,6 +71,13 @@ for r in json.load(sys.stdin):
 ' "$2" "$3" "$4"
 }
 
+# lane_field <json> <session> <field>: the ledger may hold the sessionId or only the short id.
+lane_field() {
+  local v; v="$(json_field "$1" sessionId "$2" "$3")"
+  [[ -n "${v}" ]] || v="$(json_field "$1" id "$2" "$3")"
+  printf '%s' "${v}"
+}
+
 # bg_id: the short id from `claude --bg` output ("backgrounded · <id> · <name>").
 bg_id() { sed -n 's/^backgrounded · \([A-Za-z0-9]*\).*/\1/p' | head -n 1; }
 
@@ -109,8 +116,10 @@ PY
 
 # remove_lane <id> <worktree>: refuse unless the claim is ours, then remove and release.
 remove_lane() {
+  [[ -n "$2" ]] || return 0   # never started: no worktree, no claim
   local meta="${SESSION_DIR}/owners/$1/meta"
-  [[ ! -s "${meta}" || "$(cut -f1 "${meta}")" == "${OWNER_ID}" ]] \
+  [[ -s "${meta}" ]] || die "no worktree claim for $1 is recorded (${meta}); nothing was removed. Check what is at its worktree with: git worktree list"
+  [[ "$(cut -f1 "${meta}")" == "${OWNER_ID}" ]] \
     || die "the worktree claim for $1 belongs to $(cut -f1 "${meta}"), not to lanes; nothing was removed"
   if [[ -n "$2" && -d "$2" ]]; then
     git worktree remove "$2" \
@@ -192,6 +201,7 @@ Read ${PLUGIN_ROOT}/skills/lanes/references/lane.md, then begin. Nothing else is
   [[ -n "${model}" ]] && set -- "$@" --model "${model}"
   out="$(cd "${wt}" && claude "$@" "${kickoff}" 2>&1)"
   short="$(printf '%s\n' "${out}" | bg_id)"
+  [[ -n "${short}" ]] || short="$(json_field "$(agents_json)" name "lane-${id}" id)"
   if [[ -z "${short}" ]]; then
     unmake "${id}" "${wt}" "${branch}"
     die "claude did not start lane-${id}; it said: ${out}
@@ -207,7 +217,8 @@ The worktree was removed. Fix the cause and run: orch-lane.sh start ${id}"
 
 cmd_status() {
   local json f id st ready="" running=0 owner=0 live pr gh_ok=1
-  json="$(agents_json)" || exit 1
+  local agents_ok=1
+  json="$(agents_json)" || { agents_ok=0; json='[]'; }
   command -v gh >/dev/null 2>&1 || gh_ok=0
   for f in "${LANES}"/*.task; do
     [[ -f "${f}" ]] || continue
@@ -215,8 +226,7 @@ cmd_status() {
     case "${st}" in
       running)
         running=$((running + 1))
-        live="$(json_field "${json}" sessionId "$(get "${f}" session)" state)"
-        [[ -n "${live}" ]] || live="$(json_field "${json}" id "$(get "${f}" session)" state)"
+        live="$(lane_field "${json}" "$(get "${f}" session)" state)"
         if [[ ${gh_ok} -eq 0 ]]; then pr="pull request unknown (gh is not installed)"
         elif ! pr="$(pr_of "$(get "${f}" branch)")"; then pr="pull request unknown (gh could not be asked)"
         else
@@ -229,7 +239,7 @@ cmd_status() {
             *) pr="PR #$1 $2" ;;
           esac
         fi
-        printf '%s  running  lane-%s is %s; %s  %s\n' "${id}" "${id}" "${live:-not listed}" "${pr}" "$(get "${f}" title)" ;;
+        printf '%s  running  lane-%s is %s; %s  %s\n' "${id}" "${id}" "$( [[ ${agents_ok} -eq 1 ]] && printf '%s' "${live:-not listed}" || printf 'unknown')" "${pr}" "$(get "${f}" title)" ;;
       ready)
         local b ok=1
         for b in $(get "${f}" blocked_by | tr ',' ' '); do
@@ -246,6 +256,7 @@ cmd_status() {
   fi
   if [[ -n "${ready}" ]]; then printf 'ready and unassigned: %s\n' "${ready}"
   else printf 'nothing ready; %s running; %s waiting on owner\n' "${running}" "${owner}"; fi
+  [[ ${agents_ok} -eq 1 ]] || exit 1
 }
 
 cmd_fix() {
@@ -257,22 +268,26 @@ cmd_fix() {
   sid="$(get "${f}" session)"; wt="$(get "${f}" worktree)"
   [[ -n "${sid}" && -d "${wt}" ]] || die "task ${id} has no lane to continue; start it with: orch-lane.sh start ${id}"
   json="$(agents_json)" || exit 1
-  state="$(json_field "${json}" sessionId "${sid}" state)"
+  state="$(lane_field "${json}" "${sid}" state)"
   case "${state}" in
     working|blocked) die "lane-${id} is ${state}; send it the words with SendMessage to lane-${id} instead of fix" ;;
     done|failed|stopped)
       # A finished lane's process lingers for about an hour; resuming it then
       # starts a copy. Stopping it first makes resume continue it. The session
       # keeps its saved settings; passing flags again would also start a copy.
-      claude stop "$(json_field "${json}" sessionId "${sid}" id)" >/dev/null 2>&1 || true ;;
+      claude stop "$(lane_field "${json}" "${sid}" id)" >/dev/null 2>&1 || true ;;
   esac
+  # A leading space keeps words such as "- item" from being read as an option.
+  case "${what}" in -*) what=" ${what}" ;; esac
   out="$(cd "${wt}" && claude --resume "${sid}" --bg "${what}" 2>&1)"
   short="$(printf '%s\n' "${out}" | bg_id)"
   [[ -n "${short}" ]] || die "could not resume lane-${id}; claude said: ${out}"
   case "${sid}" in
     "${short}"*) ;;
-    *) claude stop "${short}" >/dev/null 2>&1
-       die "lane-${id} did not resume in place (Claude started copy ${short}, now stopped); claude said: ${out}" ;;
+    *) if claude stop "${short}" >/dev/null 2>&1; then
+         die "lane-${id} did not resume in place (Claude started copy ${short}, now stopped); claude said: ${out}"
+       fi
+       die "lane-${id} did not resume in place, and copy ${short} is still running; stop it with: claude stop ${short}" ;;
   esac
   set_fields "${f}" status running
   printf 'resumed lane-%s (session %s)\n' "${id}" "${sid}"
@@ -286,6 +301,14 @@ cmd_done() {
   local f st pr; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
   st="$(get "${f}" status)"
+  if [[ ${dropped} -eq 1 && -n "$(get "${f}" session)" ]]; then
+    local json state
+    json="$(agents_json)" || exit 1
+    state="$(lane_field "${json}" "$(get "${f}" session)" state)"
+    case "${state}" in
+      working|blocked) die "lane-${id} is ${state}; stop it first with: claude stop $(lane_field "${json}" "$(get "${f}" session)" id)" ;;
+    esac
+  fi
   if [[ ${dropped} -eq 0 ]]; then
     [[ "${st}" == "running" ]] || die "task ${id} is ${st}; only a started lane lands. To drop it: orch-lane.sh done ${id} --dropped"
     command -v gh >/dev/null 2>&1 || die "gh is not installed, so the merge of ${id}'s pull request cannot be checked"

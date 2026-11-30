@@ -41,7 +41,7 @@ cat > "${TMP}/bin/claude" <<'STUB'
 { printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf ' CWD=%s\n' "$PWD"; } >> "${STUB_DIR}/calls.log"
 case "$1" in
   agents) [[ -f "${STUB_DIR}/agents-fail" ]] && exit 1; cat "${STUB_DIR}/agents.json" 2>/dev/null || echo '[]'; exit 0 ;;
-  stop) echo "stopped $2"; exit 0 ;;
+  stop) [[ -f "${STUB_DIR}/stop-fail" ]] && exit 1; echo "stopped $2"; exit 0 ;;
 esac
 if [[ "$*" == *--resume* ]]; then
   sid=""; prev=""; for a in "$@"; do [[ "$prev" == "--resume" ]] && sid="$a"; prev="$a"; done
@@ -54,6 +54,11 @@ if [[ "$*" == *--resume* ]]; then
     printf 'backgrounded · %s\n' "${sid:0:8}"
   fi
   exit 0
+fi
+if [[ -f "${STUB_DIR}/bg-silent" ]]; then
+  n="$(cat "${STUB_DIR}/next-id")"
+  printf '[{"id":"%s","cwd":"%s","kind":"background","startedAt":1,"sessionId":"%s-0000","name":"lane-S1","state":"working"}]\n' "$n" "$PWD" "$n" > "${STUB_DIR}/agents.json"
+  echo "Starting background service…"; exit 0
 fi
 if [[ -f "${STUB_DIR}/bg-fail" ]]; then
   echo "Workspace not trusted. Run \`claude\` in $PWD once and accept the trust prompt, then retry."; exit 1
@@ -147,8 +152,9 @@ st="$(run status 2>&1)"
 touch "${TMP}/agents-fail"
 st="$(run status 2>&1)"; rc=$?
 rm -f "${TMP}/agents-fail"
-[[ $rc -ne 0 && "$st" == *"could not ask Claude Code"* && "$st" != *"not listed"* ]] \
-  && ok "status fails plainly when claude agents fails" || fail "agents fail" "rc=$rc $st"
+[[ $rc -ne 0 && "$st" == *"could not ask Claude Code"* && "$st" == *"lane-T1 is unknown"* \
+   && "$(printf '%s\n' "$st" | tail -n 1)" == "ready and unassigned: T3" ]] \
+  && ok "status still lists tasks, marks state unknown, ends with the ready line, exits non-zero" || fail "agents fail" "rc=$rc $st"
 
 printf '\n%s== fix ==%s\n' "$DIM" "$RESET"
 set_state working; : > "${TMP}/calls.log"
@@ -167,6 +173,13 @@ run fix T1 "again" >/dev/null 2>&1; rc=$?
 rm -f "${TMP}/copy-on-resume"
 [[ $rc -ne 0 ]] && grep -q '^CALL \[stop\] \[ffffffff\]' "${TMP}/calls.log" \
   && ok "fix reports a copy and stops it" || fail "fix copy" "$(cat "${TMP}/calls.log")"
+touch "${TMP}/copy-on-resume" "${TMP}/stop-fail"
+err="$(run fix T1 "again" 2>&1)"; rc=$?
+rm -f "${TMP}/copy-on-resume" "${TMP}/stop-fail"
+[[ $rc -ne 0 && "$err" == *"still running"*"claude stop ffffffff"* ]] && ok "fix says a copy it could not stop is still running" || fail "fix copy stop fail" "$err"
+: > "${TMP}/calls.log"
+run fix T1 "- a bullet" >/dev/null 2>&1
+grep -q '\[--bg\] \[ - a bullet\]' "${TMP}/calls.log" && ok "fix keeps words starting with - from reading as an option" || fail "fix dash" "$(cat "${TMP}/calls.log")"
 touch "${TMP}/resume-silent"
 run fix T1 "again" >/dev/null 2>&1; rc=$?
 rm -f "${TMP}/resume-silent"
@@ -196,6 +209,21 @@ run done T3 --dropped >/dev/null 2>&1
 grep -qx 'status: dropped' "${LANES}/done/T3.task" 2>/dev/null && ok "done --dropped files a task as dropped" || fail "dropped"
 run add T4 "after dropped" --blocked-by T3 >/dev/null
 [[ "$(run status 2>&1)" == *"T4  waiting on T3"* ]] && ok "a dropped blocker does not unblock" || fail "dropped unblocks"
+
+printf '\n%s== second round ==%s\n' "$DIM" "$RESET"
+run add S1 "silent start" >/dev/null; echo bbbbbbbb > "${TMP}/next-id"; touch "${TMP}/bg-silent"
+run start S1 >/dev/null 2>&1; rm -f "${TMP}/bg-silent"
+[[ -d .worktrees/S1 ]] && grep -qx 'status: running' "${LANES}/S1.task" && grep -qx 'session: bbbbbbbb-0000' "${LANES}/S1.task" \
+  && ok "start with no backgrounded line but a listed lane-S1 records it running" || fail "silent start" "$(cat "${LANES}/S1.task")"
+sed -i.bak "s/^session: .*/session: bbbbbbbb/" "${LANES}/S1.task"; : > "${TMP}/calls.log"
+err="$(run fix S1 "x" 2>&1)"; rc=$?
+[[ $rc -ne 0 && "$err" == *"working"* ]] && ! grep -q '\[stop\]\|--resume' "${TMP}/calls.log" \
+  && ok "fix finds a working lane by its short id and refuses" || fail "fix short id" "$err"
+err="$(run done S1 --dropped 2>&1)"; rc=$?
+[[ $rc -ne 0 && "$err" == *"stop it first"* && -d .worktrees/S1 ]] && ok "done --dropped refuses a working lane" || fail "drop working" "$err"
+rm -rf "${ORCH_HOME}/sessions/${HASH}/owners/S1"; set_state done
+err="$(run done S1 --dropped 2>&1)"; rc=$?
+[[ $rc -ne 0 && "$err" == *"no worktree claim"* && -d .worktrees/S1 ]] && ok "done refuses when no claim is recorded" || fail "no claim" "$err"
 
 printf '\n%s== concurrency ==%s\n' "$DIM" "$RESET"
 for i in 1 2 3 4 5 6; do run add C1 "racer ${i}" >/dev/null 2>&1 & done; wait

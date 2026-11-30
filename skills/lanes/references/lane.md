@@ -33,9 +33,9 @@ not done / risks: <lines>
 for the owner: <a complete question, or none>
 ```
 
-Write it with `gh pr edit <n> --body-file -`, the card on standard input. Mark
-it ready with `gh pr ready <n>` when the result is READY; otherwise leave it
-draft.
+Write it with `gh pr edit <n> --body-file -`, the card on standard input, and
+mark it ready with `gh pr ready <n>` whatever the result: ready means handed
+in, and the `result:` line tells the lead whether to land it.
 
 Then send one message to the session named `lead` with `SendMessage`:
 
@@ -44,7 +44,8 @@ lane <id>: PR #<n>, <result>
 ```
 
 and end. Do not wait for an answer. If the lead wants more, it will continue
-this conversation with new instructions; then do them, update the card, push,
+this conversation with new instructions; then put the pull request back to
+draft (`gh pr ready <n> --undo`), do them, push, update the card, mark it ready
 and message the lead again.
 
 ## Blocked before your first commit

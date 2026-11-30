@@ -28,8 +28,7 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 | `fix <id> "<what>"` | continues a finished lane's session with your words |
 | `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree, files the task |
 
-If the project's `.llm-orchestrator.json` names a writer model, pass it to
-`start` with `--model`. Questions for the owner go in
+If `.llm-orchestrator.json` sets `roles.writer.model`, pass it as `--model`. Questions for the owner go in
 `owner.md` in the ledger folder (`~/.llm-orchestrator/sessions/<hash>/lanes/`),
 one complete `## ` heading each.
 
@@ -42,8 +41,9 @@ one complete `## ` heading each.
    idle. The notice fires once, so ask again after every message and `status`.
 4. When a lane reports, or `status` says `handed in`, read the card (the pull
    request body):
-   - `READY`: land it with `finishing-a-branch`, keeping the card as the top
-     of the body and adding your sections below it; then `orch-lane.sh done <id>`.
+   - `READY`: land it with `finishing-a-branch`, keeping the card at the top
+     of the body; visual work still waits for the owner's look. Then
+     `orch-lane.sh done <id>`. Land only `READY` cards.
    - A question for the owner: ask it in full and add it to `owner.md`.
    - Something wrong: `orch-lane.sh fix <id> "<what to change>"`.
 5. `BLOCKED, no PR` by message: the question came in the message; put it to

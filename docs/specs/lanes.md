@@ -58,7 +58,7 @@ Proven by one live run (Claude Code 2.1.332, 2026-11-30, slice 1):
   `kind`, `startedAt`, and while the process lives `pid` and `status`. `claude --bg` prints
   `backgrounded · <id> · <name>`.
 - `claude --resume <sessionId> --bg` on a finished session whose process still lingers starts a copy with a new
-  session id ("session d3e50fc2 is already running in the background, so this started a copy as 7b7248db"). The
+  session id ("session d3e50fc2 is already running in the background, so this started a copy as 7b7248db").
   Passing flags such as `--settings` again also starts a copy ("background session d3e50fc2 keeps its own saved
   options, so the flags you passed started a copy as 2c82cab0. Without flags, the same command continues d3e50fc2
   itself."). After `claude stop`, `claude --resume <sessionId> --bg "<prompt>"` with no other flags continued
@@ -171,7 +171,7 @@ to keep small. Target at the lane's first tool call: under 25,000 tokens, agains
 
 `lane.md` says: begin at once; work only in this worktree; open a draft pull request at the first commit
 (`skills/finishing-a-branch/SKILL.md:84-85`); pick the cadence path for the change and run its review through the `requesting-code-review` skill; commit code only (no plan, record or work-log files); when done, push, set the pull request body to the
-card (`head:` is the pushed commit), mark it ready or leave it draft as the result says, send the lead one line, and end.
+card (`head:` is the pushed commit), mark it ready whatever the result (ready = handed in; the lead lands only READY; a lane resumed by `fix` puts it back to draft with `gh pr ready --undo` first), send the lead one line, and end.
 
 ### Hand-in card (the pull request body)
 
@@ -276,7 +276,7 @@ to the project (`REPORT-to-Felipe.md` section 3: claude and mythos were one logi
 |---|---|---|
 | `skills/lanes/SKILL.md` | new: the lead's page (the five rules, the loop: status, start, read cards, fix, land, done) | ~110 lines |
 | `skills/lanes/references/lane.md` | new: the lane's only required reading | ~60 lines |
-| `scripts/orch-lane.sh` | new: `add`, `start`, `status`, `fix`, `done`, `drop` | ~280 lines, bash 3.2 |
+| `scripts/orch-lane.sh` | new: `add`, `start`, `status`, `fix`, `done` (`--dropped`) | ~280 lines, bash 3.2 |
 | `templates/lane-settings.json` | new: permission mode, deny rules, inbound accept, env | ~20 lines |
 | `scripts/hooks/session-start.sh` | changed: print `status` when a ledger exists; act-on-it line only for `lead` | +15 lines |
 | `tests/test-orch-lane.sh` | new | ~220 lines |
