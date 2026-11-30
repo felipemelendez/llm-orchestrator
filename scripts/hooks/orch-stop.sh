@@ -64,8 +64,6 @@ _orch_sweep_lockdirs() { # <dir>
 # Retry-cap fingerprints: session-scoped, prune after 7 days.
 STATE_DIR="${HOME_DIR}/state"
 if [[ -d "${STATE_DIR}" ]]; then
-  # briefs-index accumulates a row per research pass and was pruned by nothing.
-  [[ -d "${HOME_DIR}/research/briefs-index" ]] && find "${HOME_DIR}/research/briefs-index" -type f -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
   find "${STATE_DIR}" -name 'retry-cap*' -type f -mtime +7 -delete 2>/dev/null || true
 fi
 # Research cache uses its own (shorter) retention since docs change faster than sessions.

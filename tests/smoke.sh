@@ -126,10 +126,8 @@ if should_run structural; then
             bash "${ROOT}/tests/test-lib-resolution.sh"
   check_out "research-classifier curated examples pass" "classifier checks passed" \
             "${ROOT}/tests/test-research-classifier.sh"
-  check_out "research-brief + orch-researcher contract pass" "All 42 brief/agent checks passed" \
+  check_out "research-brief + orch-researcher contract pass" "All 46 brief/agent checks passed" \
             "${ROOT}/tests/test-research-brief.sh"
-  check_out "research-gate sniffer + validator + cache TTL pass" "gate/validator/TTL checks passed" \
-            "${ROOT}/tests/test-research-gate.sh"
   check_out "protocol hook e2e tests pass" "checks passed" \
             bash "${ROOT}/tests/test-protocol-hooks.sh"
   check_out "detect toolchain + cache tests pass" "All 48 detect checks passed" \
@@ -150,10 +148,8 @@ if should_run structural; then
             bash "${ROOT}/tests/test-protocol-drift.sh"
   check_out "lock reclaim tests pass" "PASS: test-lock-reclaim" \
             bash "${ROOT}/tests/test-lock-reclaim.sh"
-  check_suite "worktree reaper ownership tests pass" "PASS: test-worktree-reaper" \
-            bash "${ROOT}/tests/test-worktree-reaper.sh"
-  check_out "writer-mutex mode contract tests pass" "PASS: test-writer-mutex-modes" \
-            bash "${ROOT}/tests/test-writer-mutex-modes.sh"
+  check_out "writer isolation mode contract tests pass" "PASS: test-writer-isolation-modes" \
+            bash "${ROOT}/tests/test-writer-isolation-modes.sh"
   check_suite "no-verify guard tests pass" "PASS: test-guard-no-verify" \
             bash "${ROOT}/tests/test-guard-no-verify.sh"
   check_out "destructive-git guard tests pass" "PASS: test-destructive-git-guard" \

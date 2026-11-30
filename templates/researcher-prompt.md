@@ -36,7 +36,7 @@ Cache root: ~/.llm-orchestrator/research/cache/<project-hash>/
 
 ```bash
 # project-hash — same function every hook uses, so the cache lands where the
-# gate later looks for it.
+# next researcher looks for it.
 orch_lib() { local n="$1" p; for p in "${CLAUDE_PLUGIN_ROOT:-}/scripts/lib/$n" "$HOME/.claude/llm-orchestrator/scripts/lib/$n" "$(pwd)/.claude/scripts/lib/$n"; do [ -f "$p" ] && { printf '%s\n' "$p"; return; }; done; find "$HOME/.claude/plugins" -name "$n" -path '*llm-orchestrator*' 2>/dev/null | sort -V | tail -1; }
 L=$(orch_lib orch-project.sh) && . "$L" && orch_project_hash
 date +%F   # the brief's date prefix
