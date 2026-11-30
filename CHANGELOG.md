@@ -13,10 +13,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   the same worktree and branch, told to read the ticket, `git log`,
   `git status` and the pull request and carry on. A limit does not count as an
   attempt. If `ORCH_LANE_ENV` names a project script, its `KEY=VALUE` output
-  chooses the account for `start` and `restart`.
+  chooses the account for `start` and `restart`, and the limit hook restarts
+  the lane by itself on an account it has not run on yet.
+- **Lanes: a stalled lead is restarted.** Start the lead with
+  `claude --name lead --settings "$(orch-lane.sh lead-settings)"`
+  (`templates/lead-settings.json`). At its usage limit a new background lead
+  starts on the next account; on any other failure the same session is resumed
+  once, then replaced; a lane handing in starts a new lead if the recorded one
+  is gone. `orch-lane.sh lead-off` says the owner stopped the lead on purpose.
+- **Lanes: the owner is told.** One macOS notification when a lane meets its
+  limit (restarted or not) and when the lead is restarted or could not be.
 - **Lanes: one lead at a time, on record.** `orch-lane.sh takeover` records
   the lead's session id in the ledger. `status` names it, and tells any other
-  session that it is not the lead and does nothing with lane messages.
+  session that it is not the lead and does nothing with lane messages;
+  `start`, `fix`, `restart` and `done` refuse that session.
 - **Lanes: project lane settings.** `.llm-orchestrator/lane-settings.json` in
   the project is merged over the lane template (deny rules append), so a
   project can turn off plugins and MCP servers lanes do not need and set

@@ -39,6 +39,12 @@ Write it with `gh pr edit <n> --body-file -`, the card on standard input, and
 mark it ready with `gh pr ready <n>` whatever the result: ready means handed
 in, and the `result:` line tells the lead whether to land it.
 
+Then make sure there is a lead to tell. Run
+`bash <plugin>/scripts/orch-lane.sh lead-stalled --from-lane <id>`, where
+`<plugin>` is the folder three levels above this page. It does nothing when
+the lead is running; if the lead is gone it starts a new one and prints
+`lead: <session id>`.
+
 Then send one message to the session named `lead` with `SendMessage`. If more
 than one session named `lead` is listed, send only to the one whose session id
 is in the `lead` file your kickoff named; the other is retired.

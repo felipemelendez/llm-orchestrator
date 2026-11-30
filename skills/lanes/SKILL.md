@@ -28,7 +28,8 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 | `status` | the recorded lead, each lane's state and pull request, owner questions; last line says what is ready |
 | `fix <id> "<what>"` | continues a finished lane's session with your words |
 | `restart <id> [--model <m>]` | stops the lane's session and starts a fresh one on the same worktree and branch |
-| `takeover` | records this session as the lead; any earlier lead is retired |
+| `takeover` | records this session as the lead; any earlier lead is retired; clears `lead-off` |
+| `lead-off` | the owner is stopping the lead on purpose: nothing restarts it until the next `takeover` |
 | `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree, files the task |
 
 If `.llm-orchestrator.json` sets `roles.writer.model`, pass it as `--model`. Questions for the owner go in
@@ -65,19 +66,26 @@ names a project script, `start` and `restart` take the lane's account from its
    `fix <id> "continue; write your card when done"`. `failed` or `stopped`:
    `fix <id> "continue"`. A `working` or `blocked` lane takes words by
    `SendMessage`; a `blocked` one may wait on a prompt (`claude attach <id>`).
-7. `at-limit`: the lane met its account's usage limit and will not wake by
-   itself. Run the `orch-lane.sh restart <id>` that `status` prints; the new
-   session carries on from the worktree and the pull request.
+7. A lane that meets its account's usage limit restarts itself on the next
+   account when `ORCH_LANE_ENV` offers one, and the owner gets a notification.
+   If it still shows `at-limit`, no account was left: run the
+   `orch-lane.sh restart <id>` that `status` prints when one is.
 8. After a reboot, restart dead lanes one per command.
 
 ## Starting the lead
 
-Messages between sessions in different permission modes can be held, so
-start the lead in the lanes' auto mode:
+Messages between sessions in different permission modes can be held, so the
+lead's settings put it in the lanes' auto mode, accepting their messages:
 
 ```
-claude --name lead --permission-mode auto --settings '{"crossSessionInbound":"accept"}'
+claude --name lead --settings "$(scripts/orch-lane.sh lead-settings)"
 ```
+
+Those settings also restart a stalled lead. At its usage limit, a new lead
+starts on the next account; on any other failure the same session is resumed
+once, then replaced. A lane handing in starts a new lead if the recorded one
+is gone. The owner gets a notification each time. A restarted lead is a
+background session: open it with `claude agents`, then attach.
 
 Then: "Use the lanes skill; add these tickets and start what is ready." If a
 lane's message never arrives, `status` still shows its pull request as handed

@@ -80,7 +80,14 @@ cat > "${TMP}/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 cat "${STUB_DIR}/pr.json" 2>/dev/null || echo '[]'
 STUB
-chmod +x "${TMP}/bin/claude" "${TMP}/bin/gh"
+# Stub osascript: the owner's notifications land in $TMP/notify.log, never on a screen.
+cat > "${TMP}/bin/osascript" <<'STUB'
+#!/usr/bin/env bash
+for a in "$@"; do :; done; printf '%s\n' "$a" >> "${STUB_DIR}/notify.log"
+STUB
+chmod +x "${TMP}/bin/claude" "${TMP}/bin/gh" "${TMP}/bin/osascript"
+# wait_for <command>: the hooks hand their work to a detached process; wait up to 10 s for its result.
+wait_for() { local n=0; until eval "$1" 2>/dev/null; do sleep 0.2; n=$((n+1)); [[ $n -lt 50 ]] || return 1; done; }
 export PATH="${TMP}/bin:${PATH}"
 echo d3e50fc2 > "${TMP}/next-id"
 set_state() { sed -i.bak "s/\"state\":\"[a-z]*\"/\"state\":\"$1\"/" "${TMP}/agents.json"; }
@@ -263,9 +270,11 @@ HOOK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]
 ( cd .worktrees/L1 && printf '{"session_id":"some-other-session","hook_event_name":"StopFailure"}' | bash -c "${HOOK}" )
 grep -qx 'status: running' "${LANES}/L1.task" && ok "the limit hook from a session the ledger does not record changes nothing" || fail "stale hook" "$(cat "${LANES}/L1.task")"
 # shellcheck disable=SC2086
-( cd .worktrees/L1 && printf '{"session_id":"%s","hook_event_name":"StopFailure"}' "${LSID}" | env -i HOME="${HOME}" PATH="${PATH}" ${ENVS} bash -c "${HOOK}" ); rc=$?
+( cd .worktrees/L1 && printf '{"session_id":"%s","hook_event_name":"StopFailure"}' "${LSID}" | env -i HOME="${HOME}" PATH="${PATH}" STUB_DIR="${TMP}" ${ENVS} bash -c "${HOOK}" ); rc=$?
 [[ $rc -eq 0 ]] && grep -qx 'status: at-limit' "${LANES}/L1.task" && grep -q '^limit_at: 20[0-9-]*T[0-9:]*Z$' "${LANES}/L1.task" \
   && ok "the hook, with only the settings env (ORCH_HOME included), marks the task at-limit with the time" || fail "limit hook" "rc=$rc $(cat "${LANES}/L1.task")"
+wait_for 'grep -q "^Lane L1 (limit lane) met its usage limit and was not restarted: no other account" "${TMP}/notify.log"' && grep -qx 'status: at-limit' "${LANES}/L1.task" \
+  && ok "with no account script the lane stays at-limit and the owner is told, naming the ticket" || fail "limit notice" "$(cat "${TMP}/notify.log" 2>/dev/null)"
 st="$(run status 2>&1)"
 [[ "$(printf '%s\n' "$st" | grep '^L1 ')" =~ ^L1\ \ at-limit\ \ limit\ lane\ \ lane-L1\ met\ its\ usage\ limit\ at\ 20.*restart\ it\ with:\ orch-lane.sh\ restart\ L1$ ]] \
   && ok "status shows the at-limit lane; the line ends with its restart command" || fail "status at-limit" "$st"
@@ -277,7 +286,7 @@ cat > "${TMP}/acct.sh" <<'ACCT'
 printf '%s|%s\n' "$1" "$2" >> "${STUB_DIR}/acct.log"
 [[ -f "${STUB_DIR}/acct-fail" ]] && exit 1
 echo "choosing the second account"
-echo "CLAUDE_CONFIG_DIR=${STUB_DIR}/acct2"
+case ",$2," in *"/acct2,"*) echo "CLAUDE_CONFIG_DIR=${STUB_DIR}/acct3" ;; *) echo "CLAUDE_CONFIG_DIR=${STUB_DIR}/acct2" ;; esac
 ACCT
 chmod +x "${TMP}/acct.sh"; cp "${TMP}/acct.sh" acct-local.sh
 touch "${TMP}/acct-fail"; : > "${TMP}/calls.log"
@@ -346,6 +355,31 @@ rm -rf .llm-orchestrator
 [[ $rc -ne 0 && "$err" == *".llm-orchestrator/lane-settings.json cannot be used"* && ! -d .worktrees/L2 ]] && grep -qx 'status: ready' "${LANES}/L2.task" \
   && ok "unreadable project lane settings: start says so and rolls back" || fail "bad project settings" "rc=$rc $err"
 
+printf '\n%s== a lane at its limit restarts itself on the next account ==%s\n' "$DIM" "$RESET"
+run add L3 "auto restart" >/dev/null; echo a3a3a3a3 > "${TMP}/next-id"; : > "${TMP}/notify.log"
+ORCH_LANE_ENV="${TMP}/acct.sh" run start L3 >/dev/null 2>&1
+ENVS="$(python3 -c 'import json,sys; print(" ".join("%s=%s" % kv for kv in json.load(open(sys.argv[1]))["env"].items()))' "${LANES}/L3.settings.json")"
+HOOK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["StopFailure"][0]["hooks"][0]["command"])' "${LANES}/L3.settings.json")"
+[[ "$ENVS" == *"ORCH_LANE_ENV=${TMP}/acct.sh"* && "$ENVS" == *"CLAUDE_CONFIG_DIR=${TMP}/acct2"* ]] \
+  && ok "the lane's settings carry the account script, so its hook can ask for the next account" || fail "hook env" "$ENVS"
+echo b3b3b3b3 > "${TMP}/next-id"; : > "${TMP}/calls.log"
+# shellcheck disable=SC2086
+( cd .worktrees/L3 && printf '{"session_id":"a3a3a3a3-7de3-4c00-8de8-37be4133bd33"}' | env -i HOME="${HOME}" PATH="${PATH}" STUB_DIR="${TMP}" ${ENVS} bash -c "${HOOK}" )
+wait_for 'grep -qx "session: b3b3b3b3-7de3-4c00-8de8-37be4133bd33" "${LANES}/L3.task"' && grep -qx 'status: running' "${LANES}/L3.task" \
+  && grep -qx "config_dir: ${TMP}/acct3" "${LANES}/L3.task" && grep -qx 'attempts: 1' "${LANES}/L3.task" \
+  && ok "the limit hook restarts the lane on an account it has not run on; no attempt counted" || fail "auto restart" "$(cat "${LANES}/L3.task")"
+grep -q '^CALL \[stop\] \[a3a3a3a3\]' "${TMP}/calls.log" && ok "the old session is stopped by the automatic restart too" || fail "auto restart stop" "$(cat "${TMP}/calls.log")"
+wait_for 'grep -q "^Lane L3 (auto restart) met its usage limit and was restarted on another account" "${TMP}/notify.log"' \
+  && ok "the owner is told the lane was restarted" || fail "restart notice" "$(cat "${TMP}/notify.log")"
+touch "${TMP}/acct-fail"; : > "${TMP}/calls.log"
+# shellcheck disable=SC2086
+( cd .worktrees/L3 && printf '{"session_id":"b3b3b3b3-7de3-4c00-8de8-37be4133bd33"}' | env -i HOME="${HOME}" PATH="${PATH}" STUB_DIR="${TMP}" ${ENVS} bash -c "${HOOK}" )
+wait_for 'grep -q "^Lane L3 (auto restart) met its usage limit and was not restarted" "${TMP}/notify.log"'; rc=$?
+rm -f "${TMP}/acct-fail"
+[[ $rc -eq 0 ]] && grep -qx 'status: at-limit' "${LANES}/L3.task" && ! grep -q '\[--bg\]' "${TMP}/calls.log" \
+  && [[ "$(run status 2>&1)" == *"restart it with: orch-lane.sh restart L3"* ]] \
+  && ok "no account left: it stays at-limit, the owner is told, status shows the command" || fail "no account notice" "$(cat "${TMP}/notify.log")"
+
 printf '\n%s== lead succession ==%s\n' "$DIM" "$RESET"
 run takeover >/dev/null 2>&1; [[ $? -eq 2 && ! -f "${LANES}/lead" ]] && ok "takeover with no session id to record is refused" || fail "takeover no id"
 out="$(CLAUDE_CODE_SESSION_ID=lead-one run takeover 2>&1)"; rc=$?
@@ -370,6 +404,71 @@ done
 run takeover abcd1234 >/dev/null 2>&1
 st="$(CLAUDE_CODE_SESSION_ID=abcd1234-5678-4c00-8de8-37be4133bd33 run status 2>&1)"
 [[ "$st" != *"not the recorded lead"* ]] && ok "a lead recorded by its short id is still the lead" || fail "short id lead" "$st"
+
+printf '\n%s== lead restart ==%s\n' "$DIM" "$RESET"
+LS="$(ORCH_LANE_ENV="${TMP}/acct.sh" run lead-settings)"
+python3 -c '
+import json,sys; s=json.load(open(sys.argv[1])); h=s["hooks"]["StopFailure"][0]
+assert "matcher" not in h and h["hooks"][0]["command"].endswith("orch-lane.sh lead-stalled")
+assert s["crossSessionInbound"]=="accept" and s["permissions"]["defaultMode"]=="auto"
+assert s["env"]["ORCH_HOME"]==sys.argv[2] and s["env"]["ORCH_LANE_ENV"]==sys.argv[3] and "ORCH_LANE" not in s["env"]
+' "$LS" "${ORCH_HOME}" "${TMP}/acct.sh" 2>/dev/null && [[ "$LS" == "${LANES}/lead.settings.json" ]] \
+  && ok "lead-settings: StopFailure hook for any failure, inbound accept, auto mode, the ledger and account script in env" || fail "lead settings" "$LS"
+CLAUDE_CODE_SESSION_ID=11111111-aaaa run takeover >/dev/null
+grep -qx 'config_dir: default' "${LANES}/lead" && ok "takeover records the lead's account folder" || fail "lead cfg" "$(cat "${LANES}/lead")"
+echo '[{"id":"11111111","sessionId":"11111111-aaaa","name":"lead","state":"done","pid":123}]' > "${TMP}/agents.json"; : > "${TMP}/calls.log"
+run lead-stalled --from-lane L1 >/dev/null 2>&1
+! grep -q '\[--bg\]' "${TMP}/calls.log" && ok "a lane handing in finds the lead alive: nothing is started" || fail "lead alive" "$(cat "${TMP}/calls.log")"
+echo '[]' > "${TMP}/agents.json"; run lead-off >/dev/null
+run lead-stalled --from-lane L1 >/dev/null 2>&1
+! grep -q '\[--bg\]' "${TMP}/calls.log" && ok "lead-off: a lead the owner stopped on purpose is not restarted" || fail "lead-off" "$(cat "${TMP}/calls.log")"
+CLAUDE_CODE_SESSION_ID=11111111-aaaa run takeover >/dev/null
+[[ ! -e "${LANES}/lead-off" ]] && ok "takeover clears lead-off" || fail "takeover clears"
+mkdir "${LANES}/lead-restart.claim"
+( sleep 1; printf 'session: 99999999-zzzz\nsince: x\nconfig_dir: default\ntried: default\n' > "${LANES}/lead" ) &
+out="$(run lead-stalled --from-lane L1 2>&1)"; wait
+rmdir "${LANES}/lead-restart.claim"
+[[ "$out" == "lead: 99999999-zzzz" ]] && ! grep -q '\[--bg\]' "${TMP}/calls.log" \
+  && ok "a second lane does not start a second lead: it waits for the first one's and prints it" || fail "lead claim" "$out"
+echo 22222222 > "${TMP}/next-id"; : > "${TMP}/calls.log"; : > "${TMP}/notify.log"
+out="$(run lead-stalled --from-lane L1 2>&1)"
+L2SID="22222222-7de3-4c00-8de8-37be4133bd33"
+[[ "$out" == "lead: ${L2SID}" ]] && grep -qx "session: ${L2SID}" "${LANES}/lead" && [[ ! -d "${LANES}/lead-restart.claim" ]] \
+  && ok "a lane that finds the lead gone starts a new one, which is recorded and printed" || fail "lead from lane" "$out"
+call="$(grep '^CALL \[--bg\]' "${TMP}/calls.log")"
+[[ "$call" == *"[--bg] [--name] [lead] [--settings] [${LANES}/lead.settings.json]"*"lanes skill"*"orch-lane.sh takeover"*"orch-lane.sh status"*"/repo CFG="* ]] \
+  && ok "the new lead is a background session named lead, with the lead settings, told to take over and carry on" || fail "new lead call" "$call"
+grep -q '^The lead of repo was no longer running when lane L1 handed in and was restarted in the background. Open it: claude agents, then attach' "${TMP}/notify.log" \
+  && ok "the owner is told the lead was restarted and how to open it" || fail "lead notice" "$(cat "${TMP}/notify.log")"
+: > "${TMP}/calls.log"
+printf '{"session_id":"11111111-aaaa","error":"rate_limit"}' | ORCH_LANE_ENV="${TMP}/acct.sh" run lead-stalled; sleep 1
+! grep -q '\[--bg\]\|--resume' "${TMP}/calls.log" && ok "a failure in a session that is not the recorded lead restarts nothing" || fail "retired lead hook" "$(cat "${TMP}/calls.log")"
+: > "${TMP}/notify.log"
+printf '{"session_id":"%s","error":"rate_limit"}' "${L2SID}" | run lead-stalled
+wait_for 'grep -q "^The lead of repo met its usage limit and could not be restarted: no other account" "${TMP}/notify.log"' && grep -qx "session: ${L2SID}" "${LANES}/lead" \
+  && ok "lead at its limit with no other account: not restarted, and the owner is told" || fail "lead limit no account" "$(cat "${TMP}/notify.log")"
+echo 33333333 > "${TMP}/next-id"; : > "${TMP}/calls.log"
+printf '{"session_id":"%s","error":"rate_limit"}' "${L2SID}" | ORCH_LANE_ENV="${TMP}/acct.sh" run lead-stalled
+L3SID="33333333-7de3-4c00-8de8-37be4133bd33"
+wait_for 'grep -qx "session: ${L3SID}" "${LANES}/lead"' && grep -qx "config_dir: ${TMP}/acct2" "${LANES}/lead" \
+  && grep -q "^CALL \[--bg\] \[--name\] \[lead\].*CFG=${TMP}/acct2\$" "${TMP}/calls.log" \
+  && ok "lead at its limit: a new lead starts on the next account" || fail "lead limit" "$(cat "${LANES}/lead" "${TMP}/calls.log")"
+wait_for 'grep -q "met its usage limit and was restarted" "${TMP}/notify.log"'
+: > "${TMP}/calls.log"; : > "${TMP}/notify.log"
+printf '{"session_id":"%s","error":"server_error"}' "${L3SID}" | run lead-stalled
+wait_for 'grep -q "stopped on an error (server_error) and was resumed" "${TMP}/notify.log"' \
+  && grep -q "^CALL \[--resume\] \[${L3SID}\] \[--bg\] .*CFG=${TMP}/acct2\$" "${TMP}/calls.log" && grep -qx "session: ${L3SID}" "${LANES}/lead" \
+  && ok "any other failure: the same lead session is resumed once, with no other flags" || fail "lead resume" "$(cat "${TMP}/calls.log" "${TMP}/notify.log")"
+echo 44444444 > "${TMP}/next-id"
+printf '{"session_id":"%s","error":"server_error"}' "${L3SID}" | run lead-stalled
+wait_for 'grep -qx "session: 44444444-7de3-4c00-8de8-37be4133bd33" "${LANES}/lead"' && wait_for 'grep -q "failed twice (server_error) and was restarted" "${TMP}/notify.log"' \
+  && ok "a second failure within ten minutes starts a new lead" || fail "lead second failure" "$(cat "${LANES}/lead" "${TMP}/notify.log")"
+touch "${TMP}/bg-fail"; echo '[]' > "${TMP}/agents.json"; : > "${TMP}/notify.log"
+run lead-stalled --from-lane L1 >/dev/null 2>&1; rc=$?
+rm -f "${TMP}/bg-fail"
+[[ $rc -ne 0 && ! -d "${LANES}/lead-restart.claim" ]] && grep -q "could not be restarted. Start one yourself" "${TMP}/notify.log" \
+  && ok "a lead that cannot be restarted: the owner is told how to start one" || fail "lead restart fail" "$(cat "${TMP}/notify.log")"
+rm -f "${LANES}/lead"
 
 printf '\n%s== concurrency ==%s\n' "$DIM" "$RESET"
 for i in 1 2 3 4 5 6; do run add C1 "racer ${i}" >/dev/null 2>&1 & done; wait
