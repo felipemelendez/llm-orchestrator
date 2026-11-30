@@ -21,7 +21,9 @@ branch and the worktree. Begin at once; nothing else is required reading.
 ## Finish
 
 Push your last commit. Then set the pull request body to your card, in exactly
-this shape, with `head:` the commit you pushed:
+this shape, with `head:` the commit you pushed. The whole card is at most 1,200
+characters: the lead reads every card, and the detail is already in the
+commits and the diff.
 
 ```
 lane: <id>   head: <sha>
@@ -37,7 +39,15 @@ Write it with `gh pr edit <n> --body-file -`, the card on standard input, and
 mark it ready with `gh pr ready <n>` whatever the result: ready means handed
 in, and the `result:` line tells the lead whether to land it.
 
-Then send one message to the session named `lead` with `SendMessage`:
+Then make sure there is a lead to tell. Run
+`bash <plugin>/scripts/orch-lane.sh lead-stalled --from-lane <id>`, where
+`<plugin>` is the folder three levels above this page. It does nothing when
+the lead is running; if the lead is gone it starts a new one and prints
+`lead: <session id>`.
+
+Then send one message to the session named `lead` with `SendMessage`. If more
+than one session named `lead` is listed, send only to the one whose session id
+is in the `lead` file your kickoff named; the other is retired.
 
 ```
 lane <id>: PR #<n>, <result>
@@ -51,6 +61,13 @@ and message the lead again.
 ## Blocked before your first commit
 
 If you need a decision before you have changed anything, there is no pull
-request to carry a card. Send the lead one message instead:
+request to carry a card. Run the same `lead-stalled --from-lane <id>` line as
+in Finish, then send the lead one message instead:
 `lane <id>: BLOCKED, no PR. <one complete question: what, why, the options,
-your recommendation>`, and end. The lead answers with new instructions.
+your recommendation>`, at most 1,200 characters, and end. The lead answers
+with new instructions.
+
+## If you took over from a stopped session
+
+Your kickoff says so. The work so far is in this worktree: read the ticket,
+`git log`, `git status` and the pull request, then carry on. Do not start over.

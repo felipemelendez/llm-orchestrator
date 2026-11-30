@@ -11,6 +11,17 @@
     ]
   },
   "crossSessionInbound": "accept",
+  "autoContinueAtUsageLimit": false,
+  "hooks": {
+    "StopFailure": [
+      {
+        "matcher": "rate_limit",
+        "hooks": [
+          { "type": "command", "command": "bash <lane-script> at-limit <lane>", "timeout": 30 }
+        ]
+      }
+    ]
+  },
   "env": {
     "ORCH_LANE": ""
   }

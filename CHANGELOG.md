@@ -3,8 +3,35 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
+- **Lanes: a lane at its usage limit is marked and restarted.** Lane settings
+  now carry `autoContinueAtUsageLimit: false` and a `StopFailure` hook
+  (matcher `rate_limit`) that marks the task `at-limit` in the ledger.
+  `orch-lane.sh status` shows it with the command to run, and the new
+  `orch-lane.sh restart <id>` stops the old session and starts a fresh one on
+  the same worktree and branch, told to read the ticket, `git log`,
+  `git status` and the pull request and carry on. A limit does not count as an
+  attempt. If `ORCH_LANE_ENV` names a project script, its `KEY=VALUE` output
+  chooses the account for `start` and `restart`, and the limit hook restarts
+  the lane by itself on an account it has not run on yet.
+- **Lanes: a stalled lead is restarted.** Start the lead with
+  `claude --name lead --settings "$(orch-lane.sh lead-settings)"`
+  (`templates/lead-settings.json`). At its usage limit a new background lead
+  starts on the next account; on any other failure the same session is resumed
+  once, then replaced; a lane handing in starts a new lead if the recorded one
+  is gone. `orch-lane.sh lead-off` says the owner stopped the lead on purpose.
+- **Lanes: the owner is told.** One macOS notification when a lane meets its
+  limit (restarted or not) and when the lead is restarted or could not be.
+- **Lanes: one lead at a time, on record.** `orch-lane.sh takeover` records
+  the lead's session id in the ledger. `status` names it, and tells any other
+  session that it is not the lead and does nothing with lane messages;
+  `start`, `fix`, `restart` and `done` refuse that session.
+- **Lanes: project lane settings.** `.llm-orchestrator/lane-settings.json` in
+  the project is merged over the lane template (deny rules append), so a
+  project can turn off plugins and MCP servers lanes do not need and set
+  `fallbackModel`.
+- **Lanes: a hand-in card is at most 1,200 characters.**
 - **Removed: the research reminder hook and the research-brief checker.** A
   scan of a month of real session records showed neither did its job.
   `orch-research-gate.sh` added its note to 1,353 prompts in 158 sessions, and
