@@ -24,7 +24,9 @@ catastrophic findings):
     that scenario, so a check of anything else is a wrong drop.
   Your own runs count for nothing, because your copy is writable. A drop
   without both, or whose check fails, counts as `UNRESOLVED`.
-- `UNRESOLVED`: you could not settle it; say why in `explanation`.
+- `UNRESOLVED`: you could not settle it; say why in `explanation`. When a
+  finding has no repro and names no realistic trigger (the realistic
+  findings text below), say so there: it is then recorded `dropped`.
 
 For a mild id you may return `RAISE`, with `rank` set to `serious` or
 `catastrophic`, when the finding is worse than its rank. Other verdicts on a

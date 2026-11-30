@@ -27,7 +27,7 @@ for phrase in "One branch per piece of work, opened when the work starts" \
               "Say what a ticket builds on" \
               "or on the open branch the work depends on" \
               "Keep your own open branches current, bottom up" \
-              "The review loop ends on evidence, not on a count" \
+              "The review loop ends on evidence, and within two failed rounds" \
               "Reproduce to block" \
               "Keep each pull request small and land what is green" \
               "Nobody edits another agent's branch or pull request" \
