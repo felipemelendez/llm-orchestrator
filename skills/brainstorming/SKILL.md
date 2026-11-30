@@ -36,7 +36,7 @@ Recommendation:
 - A, because <one line>
 ```
 
-Wait for the user's choice before writing the spec. The choice is theirs.
+Wait for the user's choice only when it is theirs alone (product direction, cost, something hard to reverse). When the request, code, rulings or prior art settle it, or it is a reversible implementation choice, take the recommendation, record it in the spec, and continue.
 
 ## The spec
 

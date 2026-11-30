@@ -11,6 +11,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   with merging and pushes to main denied. The lead lands their pull requests
   one at a time. The task ledger lives outside Git, so a new lead picks up
   with `orch-lane.sh status`. This is slice 1 of `docs/specs/lanes.md`.
+- **Agents keep going instead of stopping to ask.** One rule, in
+  `using-orchestrator`: an approval covers the whole task, a breakage found on
+  the way is fixed without asking, a READY change lands the same session, and
+  work that does not depend on an open question carries on. Agents stop only
+  for destructive actions, paid runs, decisions only the owner can make, or
+  protected rules, and then ask a question that stands on its own.
+- **Agents wait in one command, not one turn per check.** Workers wait for
+  builds, checks and locks with `gh pr checks --watch`, `gh run watch`,
+  `wait`, or a single sleep loop; the repeated-action warning now says so.
+- **Small fixes re-run only the checks that cover them.** Debugging and TDD no
+  longer say to run the full suite after every fix.
 
 ## [0.20.1] - 2026-11-30 — agents are not cut off mid-job
 
