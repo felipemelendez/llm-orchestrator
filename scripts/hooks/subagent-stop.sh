@@ -12,7 +12,7 @@
 #      orch_grade_status_block: DONE|DONE_WITH_CONCERNS|BLOCKED|NEEDS_CONTEXT|
 #      PARTIAL with the enum-implied sub-block), a protocol header
 #      (Found:/Issues:/Status:...) for the read-only agents. orch-researcher is
-#      skipped here — orch-researcher-validator.sh owns its contract.
+#      skipped here — its outcome tokens are its own contract.
 #
 # The graded text is the report the subagent sent its caller: its last
 # SubagentHandback message (auto mode), else the hook input's
@@ -162,7 +162,7 @@ case "${AGENT_TYPE}" in
     fi
     ;;
   *orch-researcher)
-    : # orch-researcher-validator.sh owns the researcher's contract.
+    : # the researcher returns its own outcome tokens, not this Status shape.
     ;;
   *orch-explorer|*orch-debugger|*orch-spec-reviewer)
     GRADE_OUTPUT=$(printf '%s\n' "${ASSISTANT_TEXT}" | orch_grade_reply "" "$INPUT" 2>&1)

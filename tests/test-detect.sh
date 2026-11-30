@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Tests for orch-detect.sh — toolchain + convention detection + content-hash cache.
 #
-# Mirror of test-research-gate.sh harness style.
 # Bash 3.2 compatible.
 
 set -uo pipefail

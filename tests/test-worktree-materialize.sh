@@ -100,51 +100,13 @@ run --base does-not-exist-ref "$SID" rb >/dev/null 2>&1; [[ $? -ne 0 ]] && ok "b
 # (real branch-rollback is asserted non-vacuously in the white-box test below,
 #  where a valid base actually creates the branch before rollback removes it.)
 
-printf '\n%s== writer mutex: the implementer'"'"'s claim command is exclusive (sequential + concurrent) ==%s\n' "$DIM" "$RESET"
-# The command under test is read from agents/orch-implementer.md, so the test and
-# the instructions cannot drift, and the template must carry the same one. It
-# runs with a fake mkdir first on PATH that behaves like Ubuntu 26.04's (rust-
-# coreutils 0.8-0.10): success whenever the path is a folder afterwards, so a
-# claim that trusts the mkdir program lets every writer in
-# (docs/specs/folder-locks.md).
-CLAIM="$(sed -n 's/.*Take the writer mutex before editing:\*\* run `\([^`]*\)`.*/\1/p' "${ROOT}/agents/orch-implementer.md")"
-[[ -n "$CLAIM" ]] && ok "the implementer's claim command is readable from its instructions" \
-  || fail "claim command" "no 'Take the writer mutex before editing:** run \`...\`' in agents/orch-implementer.md"
-grep -qF "\`${CLAIM}\`" "${ROOT}/templates/implementer-prompt.md" \
-  && ok "the implementer prompt template uses the same claim command" \
-  || fail "claim command drift" "templates/implementer-prompt.md does not carry: ${CLAIM}"
-# The starter settings allow that command by prefix. Claude Code matches a
-# prefix, and perl joins every -e into one program, so the prefix must end
-# with -- or `<prefix> -e '<any code>'` would run unasked (code review).
-# A claim that fails or cannot run, with nothing at the path, must stop the
-# implementer with a Need that says why. It must never fall back to the mkdir
-# program, which on 26.04 let 2 of 2 writers in, or read as a corrupt file
-# that is not there (code review).
-for f in agents/orch-implementer.md templates/implementer-prompt.md; do
-  if grep -qE '`mkdir [^`]*\.orch-active' "${ROOT}/$f" \
-     || ! grep -qF 'Need: the writer mutex could not be taken' "${ROOT}/$f"; then
-    fail "claim fallback" "$f: offers the mkdir program for the marker, or has no BLOCKED Need for an empty path"
-  else ok "$f: an empty path after the claim returns BLOCKED, never the mkdir program"; fi
-done
-RULE_PREFIX="${CLAIM%% \"*}"
-grep -qF "\"Bash(${RULE_PREFIX}:*)\"" "${ROOT}/templates/settings.json" && [[ "$RULE_PREFIX" == *" --" ]] \
-  && ok "the starter settings allow exactly that command, closed with -- so no perl option can follow" \
-  || fail "claim allow rule" "templates/settings.json lacks \"Bash(${RULE_PREFIX}:*)\", or it does not end with ' --'"
+# A fake mkdir that behaves like Ubuntu 26.04's (rust-coreutils 0.8-0.10):
+# success whenever the path is a folder afterwards. The white-box claim test
+# below puts it first on PATH (docs/specs/folder-locks.md).
 LYING_BIN="${TMP}/lying-mkdir"; mkdir -p "$LYING_BIN"
 printf '#!/usr/bin/env bash\n%q "$@" && exit 0\nrc=$?\n[[ -d "${@: -1}" ]] && exit 0\nexit $rc\n' \
   "$(command -v mkdir)" > "$LYING_BIN/mkdir"
 chmod +x "$LYING_BIN/mkdir"
-claim() { ( PATH="${LYING_BIN}:${PATH}"; eval "${CLAIM//<worktree>/.worktrees/mtx}" ) 2>/dev/null; }
-run "$SID" mtx >/dev/null 2>&1
-claim && ok "first .orch-active claim succeeds" || fail "first mutex"
-claim && fail "second mutex should fail" || ok "second .orch-active claim refused (exclusive)"
-rmdir .worktrees/mtx/.orch-active
-# concurrent: racing processes, exactly one wins the mutex.
-MRES="${TMP}/mtxrace"; : > "$MRES"
-for i in 1 2 3 4; do ( claim && echo win >> "$MRES" ) & done
-wait
-mwins="$(grep -c '^win$' "$MRES")"
-[[ "$mwins" == "1" ]] && ok "4 concurrent writers race → exactly 1 takes the mutex" || fail "mutex race" "got ${mwins}"
 
 printf '\n%s== concurrent claim race: exactly one winner ==%s\n' "$DIM" "$RESET"
 RES="${TMP}/race"; : > "$RES"

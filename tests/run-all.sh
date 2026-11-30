@@ -2,7 +2,7 @@
 # Run every test suite in this repo.
 #
 # This exists because CI listed its suites by hand, and the list drifted: eight
-# suites — the writer-mutex modes, the retry cap, the telemetry contract,
+# suites — the writer isolation modes, the retry cap, the telemetry contract,
 # detect, hook latency, and all three handoff suites — were never run by CI at
 # all, while CI reported green. An enumeration that must be edited whenever a
 # file is added is a guard applied to one path and not its siblings, which is

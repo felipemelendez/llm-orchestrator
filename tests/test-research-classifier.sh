@@ -27,15 +27,14 @@ FAILED=()
 ok()   { printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$1"; PASS=$((PASS+1)); }
 fail() { printf '  %s✗%s %s\n    %s\n' "$RED" "$RESET" "$1" "${2:-}"; FAIL=$((FAIL+1)); FAILED+=("$1"); }
 
-# Load shared signal patterns — single source of truth across sniffer + classifier.
+# Load shared signal patterns — the single source of truth.
 # shellcheck disable=SC1091
 source "$ROOT/scripts/lib/orch-signals.sh"
 
 # Heuristic check matching the skill body's documented signals at *standard*
 # aggressiveness. Returns "NEEDED" or "SKIP" on stdout.
 #
-# Signal patterns come from scripts/lib/orch-signals.sh (shared with sniffer).
-# Drift between this test and the sniffer is structurally prevented.
+# Signal patterns come from scripts/lib/orch-signals.sh.
 classify_standard() {
   local input="$1"
   local lower
@@ -153,6 +152,33 @@ if grep -q 'research_aggressiveness' "$SKILL"; then
 else
   fail "Aggressiveness tuning" "missing"
 fi
+
+# Drift between the shared signals file and the skill: every class in
+# ORCH_SIGNAL_CLASSES_MAP must be a defined variable and must be named in the
+# classifier skill body.
+printf '\n%s== Shared signals drift detection ==%s\n' "$DIM" "$RESET"
+SIGNALS_FILE="$ROOT/scripts/lib/orch-signals.sh"
+MAP_CONTENT=$(awk "/^ORCH_SIGNAL_CLASSES_MAP=/,/^'\$/" "$SIGNALS_FILE" \
+              | grep -E '^ORCH_SIG_[A-Z_]+=' || true)
+# Zero rows is not a clean pass: it is the guard ceasing to exist.
+if [[ -z "$MAP_CONTENT" ]]; then
+  fail "SIGNAL_CLASSES_MAP extraction" \
+       "ORCH_SIGNAL_CLASSES_MAP in $SIGNALS_FILE is missing or empty — the drift loop below would guard nothing"
+else
+  ok "SIGNAL_CLASSES_MAP extracted ($(printf '%s\n' "$MAP_CONTENT" | wc -l | tr -d ' ') signal classes)"
+fi
+while IFS='=' read -r var_name keyword; do
+  [[ -z "$var_name" ]] && continue
+  if ! grep -qE "^${var_name}=" "$SIGNALS_FILE"; then
+    fail "Signal variable defined" "${var_name} listed in MAP but not defined"
+    continue
+  fi
+  if grep -qiF "$keyword" "$SKILL"; then
+    ok "Class '$keyword' (${var_name}) referenced in classifier skill body"
+  else
+    fail "Drift: classifier skill missing signal class" "${var_name} → '$keyword' not found in $SKILL"
+  fi
+done <<< "$MAP_CONTENT"
 
 printf '\n'
 if (( FAIL == 0 )); then

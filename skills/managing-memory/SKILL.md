@@ -8,7 +8,7 @@ description: Use when the user says "remember", "save this", "I told you before"
 A thin layer over Claude Code's native CLAUDE.md — persistence itself is native, and the native
 paths (`claude --continue`, `/resume`) are strictly better than reimplementing them. What this
 skill adds: auto-classification on `/llm-orchestrator:remember`, soft-delete on
-`/llm-orchestrator:forget`, and plugin-internal memory for research-gate state.
+`/llm-orchestrator:forget`, and plugin-internal memory for research settings.
 
 Two native surfaces, two owners: **CLAUDE.md** is the *user's* curated memory — that's what this
 skill writes to. The harness may also keep an *assistant-owned* auto-memory directory; this skill
@@ -21,9 +21,8 @@ notes.
 |-------------------------------------------------|-------------------------------------------------------------|----------------------------------------|
 | `./CLAUDE.md` (project)                          | Per-project facts: conventions, decisions, people, notes   | Claude Code (native, automatic)        |
 | `~/.claude/CLAUDE.md` (user)                     | Cross-project facts ("I prefer pnpm everywhere")           | Claude Code (native, automatic)        |
-| `~/.llm-orchestrator/memory/<hash>.md` (plugin)  | `## Research config`, `declined_mcp:` entries              | `orch-research-gate.sh` at trigger time |
-| `~/.llm-orchestrator/research/cache/<hash>/`     | Dated doc snapshots per library (research-gate cache)      | `orch-research-gate.sh` at trigger time |
-| `~/.llm-orchestrator/research/briefs-index/`     | `<library>|<outcome>|<date>|<brief-path>` per project       | `orch-research-gate.sh` at trigger time |
+| `~/.llm-orchestrator/memory/<hash>.md` (plugin)  | `## Research config`, `declined_mcp:` entries              | `research-classifier` when it runs     |
+| `~/.llm-orchestrator/research/cache/<hash>/`     | Dated doc snapshots per library (research cache)           | `orch-researcher` on its next run      |
 
 `<project-hash>` is 12 hex chars of SHA-1 over (in order) git remote URL → repo root → `pwd`.
 Computed by `scripts/lib/orch-project.sh`.
@@ -58,7 +57,7 @@ authors; trust decisions unless the codebase obviously contradicts. If a fact is
 Conventions, decisions, ownership, and hard-earned facts ("the test DB user is `dev_ro`, not
 `dev`"). Not: anything secret — `/llm-orchestrator:remember` refuses credential-shaped strings —
 raw tool output, things derivable from the repo, or narrative. Plugin memory is reserved for
-research-gate state only; user-facing facts go in CLAUDE.md, and project-specific facts go in
+research settings only; user-facing facts go in CLAUDE.md, and project-specific facts go in
 `./CLAUDE.md`, not the user file.
 
 ## Soft-delete
@@ -74,7 +73,7 @@ CLAUDE.md files are never auto-pruned. The research cache is pruned separately a
 
 ## Research config (plugin memory only)
 
-The research-gate reads `## Research config` from `~/.llm-orchestrator/memory/<project-hash>.md`:
+The `research-classifier` skill reads `## Research config` from `~/.llm-orchestrator/memory/<project-hash>.md`:
 
 ```markdown
 ## Research config
@@ -90,5 +89,5 @@ The classifier skips any (MCP, signal) pair declined within the last 12 months.
 - `standard` (default) — triggers on library + (version OR security OR architectural verb).
 - `low` — triggers only on version pins, security keywords, or explicit `/llm-orchestrator:research`.
 
-Set via `/llm-orchestrator:remember research_aggressiveness: high`. The gate hook reads on every
-trigger — no restart needed.
+Set via `/llm-orchestrator:remember research_aggressiveness: high`. The classifier reads it on every
+run — no restart needed.

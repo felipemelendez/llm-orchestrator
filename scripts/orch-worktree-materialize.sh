@@ -16,10 +16,6 @@
 # a live in-progress claim and is left alone. The same age gate stops prune from
 # racing a just-created claim whose worktree add has not finished yet.
 #
-# The writer's runtime anti-clobber guard is a separate atomic
-# <wt>/.orch-active folder mutex in orch-implementer — this script governs CREATE-time
-# ownership; that mutex governs WRITE-time exclusion.
-#
 # Usage:
 #   orch-worktree-materialize.sh [--base <ref>] <session_id> <slug> [slug ...]
 #   orch-worktree-materialize.sh --dry-run [--base <ref>] <session_id> <slug> [...]

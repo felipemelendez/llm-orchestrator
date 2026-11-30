@@ -32,6 +32,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   project can turn off plugins and MCP servers lanes do not need and set
   `fallbackModel`.
 - **Lanes: a hand-in card is at most 1,200 characters.**
+- **Removed: the research reminder hook and the research-brief checker.** A
+  scan of a month of real session records showed neither did its job.
+  `orch-research-gate.sh` added its note to 1,353 prompts in 158 sessions, and
+  the `research-classifier` skill it asked for was used 0 times.
+  `orch-researcher-validator.sh` fired 4 times ever, never on a real mismatch.
+  Both hooks are gone, with the brief index only they read and wrote
+  (`~/.llm-orchestrator/research/briefs-index/`) and the
+  `ORCH_STRICT_RESEARCH` setting. Research itself is unchanged: `brainstorming`
+  and `writing-plans` still run `research-classifier` and dispatch
+  `orch-researcher`, `/llm-orchestrator:research` still works, and the
+  researcher still keeps its own cache.
+- **Removed: the `.orch-active` worktree writer lock and the hook that
+  cleaned it up.** In the same month the lock never blocked a second writer.
+  Its cleanup hook, `orch-worktree-reaper.sh`, printed 602 "still held,
+  nothing reaped" notices and cleaned up the lock's own leftovers 10 times.
+  Implementers no longer take or release the lock, and task-scratch cleanup no
+  longer looks for it. Still in place: one worktree per task, the refusal of a
+  duplicate worktree name in `orch-worktree-materialize.sh`, the
+  shared-checkout file-ownership rule, and the memory-write lock
+  (`scripts/lib/orch-lock.sh`). The check that an implementer sets no
+  `maxTurns` went with the lock it protected.
+- **Upgrading.** A plugin install needs nothing. A `--copy` install whose
+  hooks were wired by hand should delete the entries for
+  `orch-research-gate.sh`, `orch-researcher-validator.sh` and
+  `orch-worktree-reaper.sh` from its own `.claude/settings.json`; left in,
+  they only print a missing-script notice. An old
+  `~/.llm-orchestrator/research/briefs-index/` folder is no longer read or
+  written and can be deleted; `research/cache/` stays. The starter settings
+  no longer pre-approve the lock's `perl mkdir` command.
 
 ## [0.21.0] - 2026-11-30 — agents keep going, reviews stay real, lanes
 

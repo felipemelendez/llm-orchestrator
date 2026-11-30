@@ -41,7 +41,7 @@ jobs:
       #
       # This used to be 23 hand-written steps, and the list had drifted: of the
       # 31 suites that existed, CI ran 23. Eight were never run at all — the
-      # writer-mutex modes, the retry cap, telemetry, detect, hook latency, and
+      # writer isolation modes, the retry cap, telemetry, detect, hook latency, and
       # all three handoff suites — while CI reported green across the board. Adding
       # the missing eight would have fixed that gap and left the mechanism that
       # produced it, so the

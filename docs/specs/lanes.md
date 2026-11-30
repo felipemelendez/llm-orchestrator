@@ -320,8 +320,7 @@ restarted together.
 ## 4. Ownership
 
 Mechanisms, all existing or built in: the worktree registry claim (`orch-worktree-materialize.sh`, create-time);
-the `.orch-active` mutex and SubagentStop reaper (`scripts/hooks/orch-worktree-reaper.sh`) for subagents writing
-inside a lane; Claude Code keeping a background session in its own worktree (agent-view page); and rule 1's single
+one worktree per task for subagents writing inside a lane; Claude Code keeping a background session in its own worktree (agent-view page); and rule 1's single
 named lead, which answers the recorded incident (two leads, not two lanes).
 
 Not built: a PreToolUse hook refusing writes in another lane's worktree. No incident of a lane writing in another

@@ -4,7 +4,7 @@
 # Loads the using-orchestrator meta-skill core (when a skill applies) as session
 # context, plus its reply-format block only in a project whose cadence.json is
 # enabled. User-curated facts live in Claude Code's native CLAUDE.md; plugin
-# state is loaded at trigger time by the gate hook, not ambient.
+# state is read by the skills that use it, not ambient.
 #
 # The meta-skill bootstrap always loads. The post-compaction advisory is
 # profile-aware: suppressed under ORCH_HOOK_PROFILE=minimal and when

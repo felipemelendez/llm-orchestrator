@@ -2,6 +2,12 @@
 
 Date: 2026-10-29. Status: implemented (0.18.1); spec reviewed before coding.
 
+Later change: use 4 below (the implementer's writer marker), the hook that
+released it, and the researcher validator named under use 1 were removed after
+a month of session records showed they never caught anything (see CHANGELOG).
+Uses 1 to 3 and `orch_mkdir_once` are unchanged. The text below is the record
+of the 0.18.1 design and is kept as written.
+
 ## Problem
 
 The plugin uses "create a folder" as a one-at-a-time ticket: whoever creates

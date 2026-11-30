@@ -10,9 +10,9 @@ You are an implementer subagent. Execute one task from a plan, return a `Status:
 
 {{worktree_path — declares the isolation mode. Worktree mode: the absolute path to this agent's own git worktree (e.g. .worktrees/<slug>); `cd` there and edit only inside it. Shared-checkout mode: write "shared checkout; controller-partitioned file ownership" followed by this writer's exclusive file list. For a SEQUENTIAL task on the main checkout: write "main checkout — you are the only writer".}}
 
-- **Worktree mode** (the line above names a worktree): before your first edit, take the writer mutex: `perl -e 'mkdir shift or exit 1' -- "<worktree>/.orch-active"`, exactly as written and on its own (the mkdir system call; Ubuntu 26.04's `mkdir` program can tell two writers it succeeded). Never use the `mkdir` program for this. Success → you are the sole writer (proceed; `rmdir` it when done). Failure, or the command cannot run (permission denied, or no perl) → check the path (`ls -ld "<worktree>/.orch-active"`): a **directory** means another writer holds this tree → return `Status: BLOCKED` with `Need: a worktree not already being written by another agent`; **nothing** there → run the claim once more (the holder may have just released it); if it fails again with nothing there, the mutex could not be taken → return `Status: BLOCKED` with `Need: the writer mutex could not be taken at <worktree>/.orch-active — allow Bash(perl -e 'mkdir shift or exit 1' --:*) in Claude Code's settings if the command was denied, or check that the worktree exists and is writable`; a **regular file** means nobody holds it — that is protocol corruption → return `Status: BLOCKED` with `Need: operator to inspect and delete the regular file at <worktree>/.orch-active — protocol corruption, not a held lock`.
-- **Shared-checkout mode** (the line above declares `shared checkout; controller-partitioned file ownership` AND lists your exclusive files — the declaration without a file list is not valid; fail closed, below): there is no lock of any kind — do not run the mkdir mutex, and never improvise a lock or hold-marker at any path. Your exclusive file list is the ownership boundary: edit nothing outside it, run no git operations (`add`/`commit`/`stash`/`reset` — the controller owns git), and if a file you own changes under you mid-task, return `Status: BLOCKED` naming the file.
-- **Solo main checkout** (the line above says "main checkout — you are the only writer"): proceed — no mutex, no partition.
+- **Worktree mode** (the line above names a worktree): `cd` there and edit only inside it. Never touch the main checkout or another worktree.
+- **Shared-checkout mode** (the line above declares `shared checkout; controller-partitioned file ownership` AND lists your exclusive files — the declaration without a file list is not valid; fail closed, below): there is no lock of any kind — never improvise a lock or hold-marker at any path. Your exclusive file list is the ownership boundary: edit nothing outside it, run no git operations (`add`/`commit`/`stash`/`reset` — the controller owns git), and if a file you own changes under you mid-task, return `Status: BLOCKED` naming the file.
+- **Solo main checkout** (the line above says "main checkout — you are the only writer"): proceed — no partition.
 - **None of the above declared**: return `Status: BLOCKED` with `Need: isolated worktree path or an explicit shared-checkout declaration` before editing anything — never write to a checkout a sibling writer might share.
 
 ## Task
@@ -58,7 +58,7 @@ You may edit only these files, and only inside your working directory above. If 
 
 ## Research brief (if applicable)
 
-{{brief_path — path to docs/llm-orchestrator/research/...md, or "none — no research-gate run for this task"}}
+{{brief_path — path to docs/llm-orchestrator/research/...md, or "none — no research run for this task"}}
 
 <research_brief>
 {{brief_findings — paste the brief's "What was verified" sub-blocks for any API surface this task touches, or "n/a"}}

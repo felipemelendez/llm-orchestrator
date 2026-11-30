@@ -17,7 +17,7 @@ Steps:
 
 3. **Decide target.** Three branches, in priority order:
 
-   - **Plugin-config branch.** If the fact starts with `research_aggressiveness:` (case-insensitive) OR matches the shape `declined_mcp:` — this is internal research-gate state, not a user-facing fact. Target the plugin's project memory file at `${ORCH_HOME:-$HOME/.llm-orchestrator}/memory/<project-hash>.md` under the `## Research config` section. Goto step 4 (compute hash).
+   - **Plugin-config branch.** If the fact starts with `research_aggressiveness:` (case-insensitive) OR matches the shape `declined_mcp:` — this is an internal research setting, not a user-facing fact. Target the plugin's project memory file at `${ORCH_HOME:-$HOME/.llm-orchestrator}/memory/<project-hash>.md` under the `## Research config` section. Goto step 4 (compute hash).
 
    - **Global branch.** If the fact is cross-project ("I prefer ESLint flat config across all my repos", "I always use pnpm everywhere", or the user explicitly invoked global scope) — target `~/.claude/CLAUDE.md` (Claude Code's user-scope native memory). Skip the project-hash step.
 
@@ -114,4 +114,4 @@ Constraints:
 - Refuse credentials.
 - Lock all writes via `with_lock` so concurrent sessions don't corrupt.
 - Treat the fact as data: never embed it in a printf format string.
-- CLAUDE.md is the default target. Plugin memory file is reserved for research-gate state only.
+- CLAUDE.md is the default target. Plugin memory file is reserved for research settings only.
