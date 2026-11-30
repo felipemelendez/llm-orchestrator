@@ -92,9 +92,11 @@ Rules, each with what makes it true:
    the lanes so their messages are not held) whose session id the ledger records. A new lead looks in
    `claude agents --json --all` for another session named `lead` and runs `orch-lane.sh takeover`, which writes its
    id (`CLAUDE_CODE_SESSION_ID`, or the id given) to the ledger's `lead` file. `status` begins with the recorded
-   lead, and tells a session with a different id that it is not the lead and does nothing with lane messages; the
+   lead, and tells a session with a different id that it is not the lead and does nothing with lane messages;
+   `start`, `fix`, `restart` and `done` refuse that session outright, and the lead runs `status` first on every
+   lane message. The recorded id is matched as a prefix, so the short id works. The
    kickoff names the `lead` file, and a lane that sees two sessions named `lead` sends to the recorded one. Nothing
-   stops the retired session; it is told, as the skills are told everything. Fault: Phoebe's retired leads kept
+   stops the retired session itself. Fault: Phoebe's retired leads kept
    waking on the next lead's lane messages for 15 hours. Not yet built: session-start showing
    the ledger to every session and telling only `lead` to act on it. Earlier fault: two lead sessions doing each other's work ("Why the fuck did you end
    up doing work from the other orchestration session?"; `kickoffs/2026-11-28-evening-one-session/KICKOFF.md:45`,
@@ -130,7 +132,11 @@ attempts: 1
 note: free text
 limit_at: <UTC time the lane's limit hook marked it at-limit>
 tried: default,<config dir>   (accounts this task has run on, oldest first)
+model: <the --model it was started with, reused by restart>
 ```
+
+`config_dir` is always recorded: the folder the account script named, else the lead's own `CLAUDE_CONFIG_DIR`, else
+`default` (Claude Code's own folder). Later commands use it whatever account the lead running them is on.
 
 Beside the task files, `lead` holds `session:` and `since:` for the recorded lead (rule 1).
 
@@ -312,7 +318,8 @@ Project-side (built). If `ORCH_LANE_ENV` names an executable, `start` and `resta
 the accounts already tried (the task's `tried`, comma-separated; `default` is the lead's own account). Its
 `KEY=VALUE` output lines (e.g. `CLAUDE_CONFIG_DIR=~/.claude-tribe`; other lines are ignored, a leading `~/` is
 expanded) go into the environment `claude --bg` is launched with, which is what selects the account's supervisor,
-and into the lane settings `env` block. A non-zero exit means no account is left: nothing is stopped or started.
+and into the lane settings `env` block (as is `ORCH_HOME` when the lead has it set, so the limit hook finds the
+ledger; the settings file is written owner-only). A script named without a slash is the project's own file. A non-zero exit means no account is left: nothing is stopped or started.
 The ledger records `config_dir`, and `status`, `fix`, `restart` and `done` ask that folder's supervisor about the
 lane. The plugin has no account list and no scanner. Reason: which logins are separate and what plans allow are known only
 to the project (`REPORT-to-Felipe.md` section 3: claude and mythos were one login). Follows: Gastown `gt account`
@@ -388,7 +395,10 @@ numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKT
 - The limit hook does not fire (the event or matcher changes, or a limit ends the session another way): the task
   stays `running` and `status` shows the lane `failed` or `stopped`; the lead runs `restart <id>`, which then counts
   an attempt.
-- A retired lead is told, not stopped. If one keeps acting, the owner stops it: `claude stop <id>`.
+- A retired lead is told and refused, not stopped. If one keeps acting, the owner stops it: `claude stop <id>`.
+- A lane's message goes to the name `lead`. A lane on one account may list only a retired lead when its successor
+  runs on another account; whether a message crosses account folders at all is not yet checked. Its card is on
+  the pull request either way, but a `BLOCKED, no PR` question would be lost. Open: slice 4's live run decides.
 - `auto` mode lets a lane run commands without prompts inside its worktree; the deny rules keep merge and push to
   main out of its reach.
 

@@ -187,7 +187,8 @@ while IFS= read -r dir; do
     cadence)                       limit=557   ;;
     # 2026-11-30: +162 (498 to 660): what the lead does with a lane at its usage limit (`restart`), lead
     # succession (`takeover`, a retired lead acts on nothing), project lane settings and the account script.
-    lanes)                         limit=660   ;;
+    # 2026-11-30: +21 (660 to 681): `status` first on every lane message, so a retired lead sees it is retired.
+    lanes)                         limit=681   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then

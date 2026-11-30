@@ -45,8 +45,28 @@ task_file() { printf '%s/%s.task' "${LANES}" "$1"; }
 get() { sed -n "s/^$2: //p" "$1" 2>/dev/null | head -n 1; }
 oneline() { printf '%s' "$1" | tr '\r\n' '  '; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-# in_cfg <dir> <command...>: run under that account folder when one is named.
-in_cfg() { local d="$1"; shift; if [[ -n "${d}" ]]; then CLAUDE_CONFIG_DIR="${d}" "$@"; else "$@"; fi; }
+# in_cfg <dir> <command...>: run under the account folder a lane was started
+# with, whatever account the caller is on. `default` is Claude Code's own
+# folder (no CLAUDE_CONFIG_DIR); empty is a task from before this was recorded.
+in_cfg() {
+  local d="$1"; shift
+  case "${d}" in
+    "") "$@" ;;
+    default) ( unset CLAUDE_CONFIG_DIR; "$@" ) ;;
+    *) CLAUDE_CONFIG_DIR="${d}" "$@" ;;
+  esac
+}
+# is_lead: false only when a lead is recorded and this session is another one.
+# The recorded id may be the short id, so it is matched as a prefix.
+is_lead() {
+  local l; l="$(get "${LANES}/lead" session)"
+  [[ -n "${l}" && -n "${CLAUDE_CODE_SESSION_ID:-}" ]] || return 0
+  case "${CLAUDE_CODE_SESSION_ID}" in "${l}"*) return 0 ;; esac
+  return 1
+}
+require_lead() {
+  is_lead || die "this session is not the recorded lead ($(get "${LANES}/lead" session)): it does nothing with lane messages. To take over: orch-lane.sh takeover"
+}
 
 # set_fields <file> key value [key value ...]: rewrite to a temp file, then rename.
 set_fields() {
@@ -71,16 +91,27 @@ agents_json() {
   claude agents --json --all 2>/dev/null \
     || die "could not ask Claude Code for its sessions ('claude agents --json --all' failed); lane states are unknown. Check that 'claude' runs here."
 }
-# json_field <json> <key> <value> <field> [<not-id>]: <field> of the first row
-# whose <key> is <value>, passing over the row whose id is <not-id>.
+# json_field <json> <key> <value> <field>: <field> of the first row whose <key> is <value>.
 json_field() {
   printf '%s' "$1" | python3 -c '
 import json, sys
-k, v, f, x = sys.argv[1:5]
+k, v, f = sys.argv[1:4]
 for r in json.load(sys.stdin):
-    if str(r.get(k)) == v and not (x and r.get("id") == x):
+    if str(r.get(k)) == v:
         print(r.get(f, "")); break
-' "$2" "$3" "$4" "${5:-}"
+' "$2" "$3" "$4"
+}
+# working_id <json> <name> <not-id>: the id of a working session of that name
+# other than <not-id>. Earlier, stopped sessions of a lane stay listed under
+# its name, so only a working one can be the session just started.
+working_id() {
+  printf '%s' "$1" | python3 -c '
+import json, sys
+n, x = sys.argv[1:3]
+for r in json.load(sys.stdin):
+    if r.get("name") == n and r.get("state") == "working" and r.get("id") != x:
+        print(r.get("id", "")); break
+' "$2" "$3"
 }
 
 # lane_field <json> <session> <field>: the ledger may hold the sessionId or only the short id.
@@ -146,6 +177,7 @@ for line in os.environ.get("ORCH_LANE_ENV_LINES", "").splitlines():
     k, sep, v = line.partition("=")
     if sep: s["env"][k] = v
 s["env"]["ORCH_LANE"] = lane
+os.umask(0o077)   # the env block may hold whatever the account script printed
 json.dump(s, open(out, "w"), indent=2)
 PY
   mv -f "${out}.tmp.$$" "${out}" || return 1
@@ -158,8 +190,9 @@ PY
 account_env() {
   [[ -n "${ORCH_LANE_ENV:-}" ]] || return 0
   [[ -f "${ORCH_LANE_ENV}" && -x "${ORCH_LANE_ENV}" ]] || die "ORCH_LANE_ENV names ${ORCH_LANE_ENV}, which is not an executable file"
-  local out
-  out="$("${ORCH_LANE_ENV}" "$1" "$2")" \
+  local out script="${ORCH_LANE_ENV}"
+  case "${script}" in */*) ;; *) script="./${script}" ;; esac   # a bare name is the project's file, not one on PATH
+  out="$("${script}" "$1" "$2")" \
     || die "the account script ${ORCH_LANE_ENV} gave no account for $1 (already tried: ${2:-none}); nothing was started"
   printf '%s\n' "${out}" | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' || true
 }
@@ -176,7 +209,9 @@ brief() {
 # returns 1 only when the settings could not be written.
 launch() {
   local id="$1" wt="$2" base="$3" model="$4" envl="$5" prompt="$6" skip="${7:-}" settings line k v
-  local envargs; envargs=("ORCH_LANE=${id}")
+  local envargs rc; envargs=("ORCH_LANE=${id}")
+  # A background session inherits no shell variables, and its limit hook must find this ledger.
+  [[ -z "${ORCH_HOME:-}" ]] || envargs+=("ORCH_HOME=${ORCH_HOME}")
   LAUNCH_SHORT=""; LAUNCH_OUT=""; LAUNCH_CFG=""
   while IFS= read -r line; do
     [[ -n "${line}" ]] || continue
@@ -186,12 +221,16 @@ launch() {
     envargs+=("${k}=${v}")
     [[ "${k}" == "CLAUDE_CONFIG_DIR" ]] && LAUNCH_CFG="${v}"
   done <<< "${envl}"
+  # Record the folder in use even when the script named none: a later lead may be on another account.
+  [[ -n "${LAUNCH_CFG}" ]] || LAUNCH_CFG="${CLAUDE_CONFIG_DIR:-default}"
   settings="$(write_settings "${id}" "${base}" "$(printf '%s\n' "${envargs[@]}")")" && [[ -s "${settings}" ]] || return 1
   set -- --bg --name "lane-${id}" --settings "${settings}"
   [[ -n "${model}" ]] && set -- "$@" --model "${model}"
-  LAUNCH_OUT="$(cd "${wt}" && env "${envargs[@]}" claude "$@" "${prompt}" 2>&1)"
+  LAUNCH_OUT="$(cd "${wt}" && env "${envargs[@]}" claude "$@" "${prompt}" 2>&1)"; rc=$?
   LAUNCH_SHORT="$(printf '%s\n' "${LAUNCH_OUT}" | bg_id)"
-  [[ -n "${LAUNCH_SHORT}" ]] || LAUNCH_SHORT="$(json_field "$(in_cfg "${LAUNCH_CFG}" agents_json)" name "lane-${id}" id "${skip}")"
+  if [[ -z "${LAUNCH_SHORT}" && ${rc} -eq 0 ]]; then
+    LAUNCH_SHORT="$(working_id "$(in_cfg "${LAUNCH_CFG}" agents_json)" "lane-${id}" "${skip}")"
+  fi
   [[ "${LAUNCH_SHORT}" != "${skip}" ]] || LAUNCH_SHORT=""
   return 0
 }
@@ -251,6 +290,7 @@ cmd_start() {
       *) die "unknown argument '$1' for start" 2 ;;
     esac
   done
+  require_lead
   local f; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}; add it with: orch-lane.sh add ${id} \"<title>\""
   local st; st="$(get "${f}" status)"
@@ -287,7 +327,7 @@ The worktree was removed. Fix the cause and run: orch-lane.sh start ${id}"
   fi
   sid="$(json_field "$(in_cfg "${LAUNCH_CFG}" agents_json)" id "${LAUNCH_SHORT}" sessionId)"
   set_fields "${f}" status running session "${sid:-${LAUNCH_SHORT}}" branch "${branch}" worktree "${wt}" \
-    attempts "$(( $(get "${f}" attempts) + 1 ))" config_dir "${LAUNCH_CFG}" tried "${LAUNCH_CFG:-default}"
+    attempts "$(( $(get "${f}" attempts) + 1 ))" config_dir "${LAUNCH_CFG}" tried "${LAUNCH_CFG}" model "${model}"
   [[ -n "${sid}" ]] || die "lane-${id} started as ${LAUNCH_SHORT}, but its full session id was not listed; the ledger records ${LAUNCH_SHORT}. Check it with: claude agents"
   printf 'started lane-%s (session %s) in %s\n' "${id}" "${sid}" "${wt}"
   printf 'next: SendMessage to lane-%s with notify_when_idle\n' "${id}"
@@ -306,9 +346,11 @@ cmd_restart() {
       *) die "unknown argument '$1' for restart" 2 ;;
     esac
   done
+  require_lead
   local f st wt branch old cfg tried envl json short state base prompt sid attempts
   f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
+  [[ -n "${model}" ]] || model="$(get "${f}" model)"   # the model it was started with, unless another is named
   st="$(get "${f}" status)"; wt="$(get "${f}" worktree)"; branch="$(get "${f}" branch)"
   case "${st}" in running|at-limit) ;; *) die "task ${id} is ${st}; only a started lane restarts. Start it with: orch-lane.sh start ${id}" ;; esac
   [[ -n "${wt}" && -d "${wt}" ]] || die "the worktree of ${id} (${wt:-none recorded}) is gone, so there is nothing to carry on from; see: git worktree list"
@@ -334,7 +376,7 @@ The worktree and branch are untouched. Fix the cause and run: orch-lane.sh resta
   sid="$(json_field "$(in_cfg "${LAUNCH_CFG}" agents_json)" id "${LAUNCH_SHORT}" sessionId)"
   attempts="$(get "${f}" attempts)"; [[ "${st}" == "at-limit" ]] || attempts=$(( attempts + 1 ))
   set_fields "${f}" status running session "${sid:-${LAUNCH_SHORT}}" attempts "${attempts}" \
-    config_dir "${LAUNCH_CFG}" tried "${tried}${tried:+,}${LAUNCH_CFG:-default}" limit_at ""
+    config_dir "${LAUNCH_CFG}" tried "${tried}${tried:+,}${LAUNCH_CFG}" limit_at "" model "${model}"
   printf 'restarted lane-%s (session %s) in %s\n' "${id}" "${sid:-${LAUNCH_SHORT}}" "${wt}"
   printf 'next: SendMessage to lane-%s with notify_when_idle\n' "${id}"
 }
@@ -361,7 +403,7 @@ except Exception: pass' 2>/dev/null)"
 # session named lead then reads at `status` that it is retired.
 cmd_takeover() {
   local sid="${1:-${CLAUDE_CODE_SESSION_ID:-}}" old tmp="${LANES}/.lead.tmp.$$"
-  [[ -n "${sid}" ]] || die 'usage: orch-lane.sh takeover <session-id>  (CLAUDE_CODE_SESSION_ID is not set here; find your id with: claude agents --json --all)' 2
+  [[ -n "${sid}" ]] || die 'usage: orch-lane.sh takeover <session-id>  (CLAUDE_CODE_SESSION_ID is not set here; your id is the sessionId of your row in: claude agents --json --all)' 2
   [[ "${sid}" =~ ^[A-Za-z0-9-]+$ ]] || die "a session id uses only letters, digits and dashes; got '${sid}'" 2
   old="$(get "${LANES}/lead" session)"
   printf 'session: %s\nsince: %s\n' "${sid}" "$(now)" > "${tmp}" && mv -f "${tmp}" "${LANES}/lead" \
@@ -372,11 +414,11 @@ cmd_takeover() {
 
 cmd_status() {
   local json f id st ready="" running=0 owner=0 live pr gh_ok=1 cfg ljson lok lead
-  local agents_ok=1
-  json="$(agents_json)" || { agents_ok=0; json='[]'; }
+  local agents_ok=1 here_ok=1 here="${CLAUDE_CONFIG_DIR:-default}"
+  json="$(agents_json)" || { agents_ok=0; here_ok=0; json='[]'; }
   command -v gh >/dev/null 2>&1 || gh_ok=0
   lead="$(get "${LANES}/lead" session)"
-  if [[ -n "${lead}" && -n "${CLAUDE_CODE_SESSION_ID:-}" && "${CLAUDE_CODE_SESSION_ID}" != "${lead}" ]]; then
+  if ! is_lead; then
     printf 'lead: session %s. This session is not the recorded lead: do nothing with lane messages. To take over: orch-lane.sh takeover\n' "${lead}"
   elif [[ -n "${lead}" ]]; then
     printf 'lead: session %s\n' "${lead}"
@@ -386,9 +428,9 @@ cmd_status() {
     id="$(get "${f}" id)"; st="$(get "${f}" status)"
     case "${st}" in
       running|at-limit)
-        running=$((running + 1))
-        cfg="$(get "${f}" config_dir)"; ljson="${json}"; lok=${agents_ok}
-        if [[ -n "${cfg}" ]]; then   # a lane on another account is listed by that account's supervisor
+        [[ "${st}" != "running" ]] || running=$((running + 1))
+        cfg="$(get "${f}" config_dir)"; ljson="${json}"; lok=${here_ok}
+        if [[ -n "${cfg}" && "${cfg}" != "${here}" ]]; then   # a lane on another account is listed by that account's supervisor
           lok=1; ljson="$(in_cfg "${cfg}" agents_json)" || { lok=0; agents_ok=0; ljson='[]'; }
         fi
         live="$(lane_field "${ljson}" "$(get "${f}" session)" state)"
@@ -405,7 +447,7 @@ cmd_status() {
           esac
         fi
         if [[ "${st}" == "at-limit" ]]; then
-          printf '%s  at-limit  lane-%s met its usage limit at %s; %s; restart it with: orch-lane.sh restart %s  %s\n' "${id}" "${id}" "$(get "${f}" limit_at)" "${pr}" "${id}" "$(get "${f}" title)"
+          printf '%s  at-limit  %s  lane-%s met its usage limit at %s; %s; restart it with: orch-lane.sh restart %s\n' "${id}" "$(get "${f}" title)" "${id}" "$(get "${f}" limit_at)" "${pr}" "${id}"
         else
           printf '%s  running  lane-%s is %s; %s  %s\n' "${id}" "${id}" "$( [[ ${lok} -eq 1 ]] && printf '%s' "${live:-not listed}" || printf 'unknown')" "${pr}" "$(get "${f}" title)"
         fi ;;
@@ -432,6 +474,7 @@ cmd_fix() {
   local id="${1:-}" what="${2:-}"
   [[ -n "${id}" && -n "${what}" ]] || die 'usage: orch-lane.sh fix <id> "<what>"' 2
   valid_id "${id}"
+  require_lead
   local f sid wt json state short out cfg; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
   sid="$(get "${f}" session)"; wt="$(get "${f}" worktree)"; cfg="$(get "${f}" config_dir)"
@@ -469,6 +512,7 @@ cmd_done() {
   [[ -n "${id}" ]] || die 'usage: orch-lane.sh done <id> [--dropped]' 2
   valid_id "${id}"
   case "${2:-}" in --dropped) dropped=1 ;; "") ;; *) die "unknown argument '$2' for done" 2 ;; esac
+  require_lead
   local f st pr; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
   st="$(get "${f}" status)"

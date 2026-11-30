@@ -41,7 +41,8 @@ cat > "${TMP}/bin/claude" <<'STUB'
 #!/usr/bin/env bash
 { printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf ' CWD=%s CFG=%s\n' "$PWD" "${CLAUDE_CONFIG_DIR:-}"; } >> "${STUB_DIR}/calls.log"
 case "$1" in
-  agents) [[ -f "${STUB_DIR}/agents-fail" ]] && exit 1; cat "${STUB_DIR}/agents.json" 2>/dev/null || echo '[]'; exit 0 ;;
+  agents) [[ -f "${STUB_DIR}/agents-fail" ]] && exit 1
+          [[ -f "${STUB_DIR}/agents-fail-other" && "${CLAUDE_CONFIG_DIR:-}" == "${STUB_DIR}/other" ]] && exit 1; cat "${STUB_DIR}/agents.json" 2>/dev/null || echo '[]'; exit 0 ;;
   stop) [[ -f "${STUB_DIR}/stop-fail" ]] && exit 1; echo "stopped $2"; exit 0 ;;
 esac
 if [[ "$*" == *--resume* ]]; then
@@ -66,6 +67,10 @@ if [[ -f "${STUB_DIR}/bg-fail" ]]; then
 fi
 n="$(cat "${STUB_DIR}/next-id")"; name=""; prev=""
 for a in "$@"; do [[ "$prev" == "--name" ]] && name="$a"; prev="$a"; done
+if [[ -f "${STUB_DIR}/bg-silent-old" ]]; then
+  printf '[{"id":"01d01d01","sessionId":"01d01d01-0000","name":"%s","state":"stopped"},{"id":"%s","sessionId":"%s-0000","name":"%s","state":"working"}]\n' "$name" "$n" "$n" "$name" > "${STUB_DIR}/agents.json"
+  echo "Starting background service…"; exit 0
+fi
 printf '[{"id":"%s","cwd":"%s","kind":"background","startedAt":1,"sessionId":"%s-7de3-4c00-8de8-37be4133bd33","name":"%s","status":"busy","state":"working"}]\n' \
   "$n" "$PWD" "$n" "$name" > "${STUB_DIR}/agents.json"
 printf 'backgrounded · %s · %s\n' "$n" "$name"
@@ -234,7 +239,7 @@ cat > .llm-orchestrator/lane-settings.json <<'JSON'
 JSON
 run add L1 "limit lane" --ticket tickets/L1.md >/dev/null
 echo cccccccc > "${TMP}/next-id"; echo '[]' > "${TMP}/pr.json"
-run start L1 >/dev/null 2>&1; rc=$?
+run start L1 --model sonnet >/dev/null 2>&1; rc=$?
 LSID="cccccccc-7de3-4c00-8de8-37be4133bd33"
 [[ $rc -eq 0 ]] && grep -qx "session: ${LSID}" "${LANES}/L1.task" && ok "start L1 with project lane settings" || fail "start L1" "rc=$rc"
 python3 -c '
@@ -249,15 +254,21 @@ assert s["fallbackModel"]==["sonnet"] and s["enabledPlugins"]=={"big@market": Fa
 assert "Bash(rm -rf:*)" in d and "Bash(git push * main)" in d and d.count("Bash(gh pr merge:*)")==1
 assert s["permissions"]["defaultMode"]=="auto" and s["env"]["ORCH_LANE"]=="L1"
 ' "${LANES}/L1.settings.json" 2>/dev/null && ok "project lane-settings.json is merged over the template; deny rules append" || fail "merged settings" "$(cat "${LANES}/L1.settings.json")"
+python3 -c 'import os,stat,sys; assert stat.S_IMODE(os.stat(sys.argv[1]).st_mode)==0o600' "${LANES}/L1.settings.json" 2>/dev/null \
+  && ok "the settings file is readable by its owner only" || fail "settings mode"
+grep -qx 'config_dir: default' "${LANES}/L1.task" && grep -qx 'model: sonnet' "${LANES}/L1.task" \
+  && ok "start records the account folder in use and the model" || fail "start records" "$(cat "${LANES}/L1.task")"
+ENVS="$(python3 -c 'import json,sys; print(" ".join("%s=%s" % kv for kv in json.load(open(sys.argv[1]))["env"].items()))' "${LANES}/L1.settings.json")"
 HOOK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["StopFailure"][0]["hooks"][0]["command"])' "${LANES}/L1.settings.json")"
 ( cd .worktrees/L1 && printf '{"session_id":"some-other-session","hook_event_name":"StopFailure"}' | bash -c "${HOOK}" )
 grep -qx 'status: running' "${LANES}/L1.task" && ok "the limit hook from a session the ledger does not record changes nothing" || fail "stale hook" "$(cat "${LANES}/L1.task")"
-( cd .worktrees/L1 && printf '{"session_id":"%s","hook_event_name":"StopFailure"}' "${LSID}" | bash -c "${HOOK}" ); rc=$?
+# shellcheck disable=SC2086
+( cd .worktrees/L1 && printf '{"session_id":"%s","hook_event_name":"StopFailure"}' "${LSID}" | env -i HOME="${HOME}" PATH="${PATH}" ${ENVS} bash -c "${HOOK}" ); rc=$?
 [[ $rc -eq 0 ]] && grep -qx 'status: at-limit' "${LANES}/L1.task" && grep -q '^limit_at: 20[0-9-]*T[0-9:]*Z$' "${LANES}/L1.task" \
-  && ok "the hook, run from the lane's worktree, marks the task at-limit with the time" || fail "limit hook" "rc=$rc $(cat "${LANES}/L1.task")"
+  && ok "the hook, with only the settings env (ORCH_HOME included), marks the task at-limit with the time" || fail "limit hook" "rc=$rc $(cat "${LANES}/L1.task")"
 st="$(run status 2>&1)"
-[[ "$st" == *"L1  at-limit  lane-L1 met its usage limit at 20"*"restart it with: orch-lane.sh restart L1"* ]] \
-  && ok "status shows the at-limit lane and its restart command" || fail "status at-limit" "$st"
+[[ "$(printf '%s\n' "$st" | grep '^L1 ')" =~ ^L1\ \ at-limit\ \ limit\ lane\ \ lane-L1\ met\ its\ usage\ limit\ at\ 20.*restart\ it\ with:\ orch-lane.sh\ restart\ L1$ ]] \
+  && ok "status shows the at-limit lane; the line ends with its restart command" || fail "status at-limit" "$st"
 err="$(run fix L1 "continue" 2>&1)"; rc=$?
 [[ $rc -ne 0 && "$err" == *"orch-lane.sh restart L1"* ]] && ok "fix on an at-limit lane points to restart" || fail "fix at-limit" "$err"
 
@@ -268,7 +279,7 @@ printf '%s|%s\n' "$1" "$2" >> "${STUB_DIR}/acct.log"
 echo "choosing the second account"
 echo "CLAUDE_CONFIG_DIR=${STUB_DIR}/acct2"
 ACCT
-chmod +x "${TMP}/acct.sh"
+chmod +x "${TMP}/acct.sh"; cp "${TMP}/acct.sh" acct-local.sh
 touch "${TMP}/acct-fail"; : > "${TMP}/calls.log"
 ORCH_LANE_ENV="${TMP}/acct.sh" run restart L1 >/dev/null 2>&1; rc=$?
 rm -f "${TMP}/acct-fail"
@@ -276,15 +287,16 @@ rm -f "${TMP}/acct-fail"
   && ok "restart with no account left stops nothing and starts nothing" || fail "no account" "$(cat "${TMP}/calls.log")"
 head_before="$(git -C .worktrees/L1 rev-parse HEAD)"
 echo dddddddd > "${TMP}/next-id"; : > "${TMP}/calls.log"; : > "${TMP}/acct.log"
-out="$(ORCH_LANE_ENV="${TMP}/acct.sh" run restart L1 2>&1)"; rc=$?
-[[ $rc -eq 0 && "$out" == *"restarted lane-L1"* ]] && ok "restart exits 0" || fail "restart rc" "rc=$rc $out"
+out="$(ORCH_LANE_ENV="acct-local.sh" run restart L1 2>&1)"; rc=$?
+rm -f acct-local.sh
+[[ $rc -eq 0 && "$out" == *"restarted lane-L1"* ]] && ok "restart exits 0 (account script named without a slash is the project's file)" || fail "restart rc" "rc=$rc $out"
 [[ "$(cat "${TMP}/acct.log")" == "L1|default" ]] && ok "the account script gets the task id and the accounts already tried" || fail "acct args" "$(cat "${TMP}/acct.log")"
 stop_n="$(grep -n '^CALL \[stop\] \[cccccccc\]' "${TMP}/calls.log" | head -n 1 | cut -d: -f1)"
 bg_n="$(grep -n '^CALL \[--bg\]' "${TMP}/calls.log" | head -n 1 | cut -d: -f1)"
 [[ -n "$stop_n" && -n "$bg_n" && "$stop_n" -lt "$bg_n" ]] && ok "restart stops the old session before starting the new one" || fail "restart stop order" "$(cat "${TMP}/calls.log")"
 bg="$(grep -A3 '^CALL \[--bg\]' "${TMP}/calls.log")"
-[[ "$bg" == *"[--bg] [--name] [lane-L1] [--settings] [${LANES}/L1.settings.json]"* && "$bg" != *"--resume"* && "$bg" == *"CFG=${TMP}/acct2"* ]] \
-  && ok "a fresh session, not a resume, under the account the script chose" || fail "restart launch" "$bg"
+[[ "$bg" == *"[--bg] [--name] [lane-L1] [--settings] [${LANES}/L1.settings.json]"* && "$bg" != *"--resume"* && "$bg" == *"CFG=${TMP}/acct2"* && "$bg" == *"[--model] [sonnet]"* ]] \
+  && ok "a fresh session, not a resume, under the account the script chose, on the model it was started with" || fail "restart launch" "$bg"
 [[ "$(grep -A3 '^CALL \[--bg\]' "${TMP}/calls.log")" == *"taking over"*"git log and git status"*"gh pr view"*"CWD="*"/.worktrees/L1 "* ]] \
   && ok "the recovery line says to read the ticket, git log, git status and the pull request, in the same worktree" || fail "recovery line" "$(cat "${TMP}/calls.log")"
 [[ "$(git -C .worktrees/L1 rev-parse HEAD)" == "$head_before" && "$(git -C .worktrees/L1 rev-parse --abbrev-ref HEAD)" == "orch/lanes/L1" ]] \
@@ -305,8 +317,27 @@ rm -f "${TMP}/stop-fail"
   && ok "restart starts nothing when a working lane cannot be stopped" || fail "restart stop fail" "$err"
 echo eeeeeeee > "${TMP}/next-id"
 run restart L1 >/dev/null 2>&1
-grep -qx 'attempts: 2' "${LANES}/L1.task" && grep -qx 'config_dir: ' "${LANES}/L1.task" \
+grep -qx 'attempts: 2' "${LANES}/L1.task" && grep -qx 'config_dir: default' "${LANES}/L1.task" \
   && ok "restarting a lane that was not at a limit counts as an attempt" || fail "restart attempts" "$(cat "${LANES}/L1.task")"
+echo f0f0f0f0 > "${TMP}/next-id"; : > "${TMP}/calls.log"
+CLAUDE_CONFIG_DIR="${TMP}/other" run restart L1 >/dev/null 2>&1
+grep -q '^CALL \[stop\] \[eeeeeeee\] .* CFG=$' "${TMP}/calls.log" && grep -qx "config_dir: ${TMP}/other" "${LANES}/L1.task" \
+  && ok "a successor lead on another account stops the old session on the account it was started on" || fail "restart other account" "$(cat "${TMP}/calls.log")"
+touch "${TMP}/agents-fail-other"
+st="$(run status 2>&1)"; rc=$?
+rm -f "${TMP}/agents-fail-other"
+[[ $rc -ne 0 && "$st" == *"lane-L1 is unknown"* && "$st" == *"lane-S1 is not listed"* ]] \
+  && ok "one account that cannot be listed does not hide the lanes of another" || fail "status mixed accounts" "rc=$rc $st"
+touch "${TMP}/bg-fail"
+out="$(CLAUDE_CONFIG_DIR="${TMP}/other" run restart L1 2>&1)"; rc=$?
+rm -f "${TMP}/bg-fail"
+[[ $rc -ne 0 && "$out" != *"restarted"* ]] && grep -qx 'session: f0f0f0f0-7de3-4c00-8de8-37be4133bd33' "${LANES}/L1.task" \
+  && ok "a restart whose launch fails records nothing" || fail "restart launch fail" "rc=$rc $out"
+echo abababab > "${TMP}/next-id"; touch "${TMP}/bg-silent-old"
+CLAUDE_CONFIG_DIR="${TMP}/other" run restart L1 >/dev/null 2>&1
+rm -f "${TMP}/bg-silent-old"
+grep -qx 'session: abababab-0000' "${LANES}/L1.task" \
+  && ok "with no id printed, restart records the working session, not an older stopped one of the same name" || fail "restart name fallback" "$(cat "${LANES}/L1.task")"
 run restart T2 >/dev/null 2>&1; [[ $? -ne 0 ]] && ok "restart refuses a task that never started" || fail "restart ready"
 echo '{not json' > .llm-orchestrator/lane-settings.json
 run add L2 "bad project settings" >/dev/null
@@ -329,6 +360,16 @@ st="$(CLAUDE_CODE_SESSION_ID=lead-one run status 2>&1)"
 st="$(CLAUDE_CODE_SESSION_ID=lead-two run status 2>&1)"
 [[ "$st" != *"not the recorded lead"* && "$(printf '%s\n' "$st" | tail -n 1)" == "ready and unassigned: "*"L2"* ]] \
   && ok "the recorded lead is not told so, and status still ends with the ready line" || fail "current lead" "$st"
+for c in "start L2" "fix L1 x" "restart L1" "done L1"; do
+  : > "${TMP}/calls.log"
+  # shellcheck disable=SC2086
+  err="$(CLAUDE_CODE_SESSION_ID=lead-one run $c 2>&1)"; rc=$?
+  [[ $rc -ne 0 && "$err" == *"not the recorded lead (lead-two)"* && ! -s "${TMP}/calls.log" ]] \
+    && ok "the retired lead is refused: ${c%% *}" || fail "retired ${c%% *}" "rc=$rc $err"
+done
+run takeover abcd1234 >/dev/null 2>&1
+st="$(CLAUDE_CODE_SESSION_ID=abcd1234-5678-4c00-8de8-37be4133bd33 run status 2>&1)"
+[[ "$st" != *"not the recorded lead"* ]] && ok "a lead recorded by its short id is still the lead" || fail "short id lead" "$st"
 
 printf '\n%s== concurrency ==%s\n' "$DIM" "$RESET"
 for i in 1 2 3 4 5 6; do run add C1 "racer ${i}" >/dev/null 2>&1 & done; wait

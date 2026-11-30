@@ -51,8 +51,9 @@ names a project script, `start` and `restart` take the lane's account from its
    written reason to hold it. No fixed number of lanes.
 3. After each start, `SendMessage` to `lane-<id>` asking to be notified when
    idle. The notice fires once, so ask again after every message and `status`.
-4. When a lane reports, or `status` says `handed in`, read the card (the pull
-   request body):
+4. On every lane message or idle notice, run `status` first: it is where a
+   retired lead learns it is retired. When a lane reports, or `status` says
+   `handed in`, read the card (the pull request body):
    - `READY`: land it with `finishing-a-branch`, keeping the card at the top
      of the body; visual work still waits for the owner's look. Then
      `orch-lane.sh done <id>`. Land only `READY` cards.
