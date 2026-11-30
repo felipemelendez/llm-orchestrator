@@ -31,7 +31,7 @@ is no pull request yet.
 
 2. **A READY verdict is a landing event.** READY, READY-WITH-FIXES with its mild
    findings handled, or NOT-READY with every blocking finding recorded
-   `refuted`, `settled` or `follow-up`: land it now, in this session, through
+   `refuted`, `settled`, `follow-up` or `dropped`: land it now, in this session, through
    `finishing-a-branch` (option 1, or a local merge when the person picks
    it). Landing means as far as you can take it: mark the pull request ready
    (`gh pr ready <n>`, unless the person wants it kept a draft) and, when
@@ -116,18 +116,14 @@ is no pull request yet.
    open finding (one fix wave with the whole list, never one fixer per
    finding), and one scoped re-review checks the fix diff (`--base` at the
    head the previous review saw).
-   - A re-review happens only for the fix to a serious or catastrophic
-     finding, and reviews only that fix. Mild findings never start another
-     round, and a serious or catastrophic finding with neither a reproduction
-     nor a realistic trigger is recorded `dropped` and costs no round
-     (`requesting-code-review`'s `references/realistic-findings.md`, the one
-     statement of both rules).
+   - Which findings cost a round, and the two-failed-rounds stop, are
+     `requesting-code-review`'s `references/realistic-findings.md`.
    - A round made progress when its review found at least one new reproduced
      finding, or a blocking finding was fixed and its failing check now
      passes. Rounds continue while they make progress, up to the bound below.
    - A round with no new reproduced finding and no new green check is a
      stall. Stop there and adjudicate: one written disposition per open
-     finding (`fixed`, `refuted`, `settled`, `follow-up`, or `ignored` by the
+     finding (`fixed`, `refuted`, `settled`, `follow-up`, `dropped`, or `ignored` by the
      person), then land or split. Never run the same review again hoping for
      a different answer.
    - A small fix gets a Standard re-review, not a Full one. A fix is small
@@ -149,12 +145,8 @@ is no pull request yet.
    - A reproduced finding is always fixed, never deferred, unless the person
      says otherwise. A branch never lands over a known reproduced defect,
      whatever the round.
-   - After two rounds that still fail on the same change, there is no third
-     patch: the writer takes the approach from a named prior-art source, or
-     the simplest alternative the reviewer named; if neither is possible, the
-     coordinator reports the change as blocked with the finding, the two
-     failed fixes and the decision needed. `orch-debugger` (read-only) may be
-     asked why the fixes failed; repairs stay with one assigned implementer.
+   - After two rounds that still fail on the same change, no third patch
+     (`references/realistic-findings.md` in `requesting-code-review`).
    - A finding the re-review raises on untouched code is recorded, not fixed
      in another round, unless it is reproduced and blocking; then it is fixed
      like any other.

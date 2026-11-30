@@ -45,17 +45,15 @@ they cannot supply a required independent review or gate.
    of one fix wave and one scoped re-review of the fix while each round finds
    new reproduced defects or turns a failing check green. At a stall every
    open finding gets a disposition and the branch lands or is split; it never
-   lands over a reproduced defect. After two rounds that still fail on the
-   same change, there is no third patch: the writer takes a named prior-art
-   approach or the reviewer's simpler alternative, or the coordinator reports
-   it blocked (`requesting-code-review`'s `references/realistic-findings.md`).
+   lands over a reproduced defect. Which findings cost a round, `dropped`, and
+   the two-failed-rounds stop: `requesting-code-review`'s
+   `references/realistic-findings.md`.
    A small fix gets a Standard re-review, not a Full one (rule 6's small-fix
    clause: regression tests that fail without it, only the findings' lines,
    under twenty production lines; the controller reads the diff and sees the
    tests fail); catastrophic and security-lens fixes always get the Full one.
-   Mild findings never start another round, a serious finding with neither a
-   reproduction nor a realistic trigger is recorded `dropped`, an
-   unreproduced serious finding is recorded `follow-up` (R23), and a decision
+   An unreproduced serious finding with no realistic trigger is recorded
+   `dropped`; one with a realistic trigger is recorded `follow-up` (R23); and a decision
    ruled a second time goes into the spec's `## Settled` section before the
    next review (`dispatching-subagents`, the fix loop; `receiving-code-review`;
    R22).

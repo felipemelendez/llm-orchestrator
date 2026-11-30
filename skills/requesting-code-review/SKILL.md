@@ -87,7 +87,7 @@ session it could not delete).
 |---|---|
 | `READY` | Every reviewer finished and nothing it reported survived. |
 | `READY-WITH-FIXES` | Only mild findings. Fix them or record why not, check, record, land; no further review. |
-| `NOT-READY` | At least one blocking finding (verified, unverified, promoted, unresolved or unjudged). Lands like `READY-WITH-FIXES` once every blocking finding is recorded `refuted`, `settled` or `follow-up`. |
+| `NOT-READY` | At least one blocking finding (verified, unverified, promoted, unresolved or unjudged). Lands like `READY-WITH-FIXES` once every blocking finding is recorded `refuted`, `settled`, `follow-up` or `dropped`. |
 | `INCOMPLETE` | Something is missing: a launch dropped out, a reply was not parsed, a serious finding had no repro, a finding went unjudged, or the checkout changed. Never report it as a pass. |
 
 A finding never disappears: only a refuter drop the script proved with its
@@ -112,7 +112,7 @@ for a finding that reopens a settled decision with no new argument; never for
 a reproduced, catastrophic or unranked finding (R22). And it takes
 `follow-up`, with the `reference` of the PR, issue or plan task that will
 carry an `unverified` serious finding whose repro passed on the unpatched
-copy, or had none (R23); a repro that failed, or never ran, is refused. On
-the same terms it takes `dropped`, with the `reason`, for a serious or
-catastrophic finding that names no realistic trigger; it costs no fix,
-ticket or round.
+copy, or had none (R23); a repro that failed, or never ran, is refused. It
+takes `dropped`, with the `reason`, for an unreproduced serious or
+catastrophic finding with no realistic trigger (catastrophic: the
+person); it costs no fix, ticket or round.

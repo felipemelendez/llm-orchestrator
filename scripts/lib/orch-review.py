@@ -275,11 +275,18 @@ def follow_up_refused(found):
 
 
 def dropped_refused(found):
-    """Why a finding may not be recorded `dropped`, or None. `dropped` is for a serious or catastrophic finding
-    with neither a reproduction nor a realistic trigger (references/realistic-findings.md): it was not
-    reproduced, on the same terms as a follow-up, and it never costs a fix, a ticket or a round."""
-    why = follow_up_refused(found)
-    return why.replace("follow-up", "dropped") if why else None
+    """Why a finding may not be recorded `dropped`, or None (references/realistic-findings.md). `dropped` is
+    for a serious or catastrophic finding with neither a reproduction nor a realistic trigger, whatever its
+    status: a `not_runnable` finding with a valid quote is `verified` without any run. A repro that ran and
+    failed showed the failure, so it is never dropped. A catastrophic or unranked one needs the person."""
+    if found.get("status") == "mild":
+        return "dropped is for a serious or catastrophic finding; a mild one is fixed or recorded ignored"
+    if found.get("reproduced"):
+        return "a reproduced finding is never dropped: it showed a wrong result"
+    first = (found.get("receipts") or {}).get("1") or {}
+    if first.get("ran") and first.get("exit_code") not in (None, 0):
+        return "a finding whose repro failed on the unpatched copy is never dropped: the failure showed; fix it"
+    return None
 
 
 SENSITIVE = re.compile(r"security|privacy|data[-_ ]integrity", re.I)
@@ -3031,12 +3038,13 @@ follow-up  {"disposition": "follow-up",
 
 dropped    {"disposition": "dropped",
             "reason": "<why it has neither a reproduction nor a realistic trigger>"}
-           For a serious or catastrophic finding that did not reproduce, on
-           the same terms as follow-up, and names no realistic trigger: who
+           For a serious or catastrophic finding that did not reproduce (no
+           repro, or one that passed on the unpatched copy; a not_runnable
+           finding counts) and names no realistic trigger: who
            does what, in normal use of this product, to hit it
            (references/realistic-findings.md). It causes no fix, ticket or
-           round. A security, privacy or data-integrity finding also needs
-           "person_approved": true.
+           round. A catastrophic or unranked finding, and a security, privacy
+           or data-integrity one, also needs "person_approved": true.
 
 ignored    {"disposition": "ignored", "reason": "<why>"}
            A blocking finding (status verified, unverified, promoted,
@@ -3123,6 +3131,9 @@ def command_record(args):
             why = dropped_refused(found)
             if why:
                 own.append(why)
+            elif kept_from_the_person(found) and entry.get("person_approved") is not True:
+                own.append("a catastrophic or unranked finding is dropped only when the person said so "
+                           "(person_approved: true)")
             if not (isinstance(entry.get("reason"), str) and entry["reason"].strip()):
                 own.append("dropped needs the reason it has no reproduction and no realistic trigger "
                            "(\"reason\": \"<why>\")")

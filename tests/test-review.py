@@ -2381,9 +2381,9 @@ class ReviewTests(unittest.TestCase):
                 ({"code-review-1": {"disposition": "dropped"}, "code-review-2": fixed, "code-review-3": fixed},
                  "code-review-1: dropped needs the reason"),
                 ({"code-review-1": dropped, "code-review-2": dropped, "code-review-3": fixed},
-                 "code-review-2: dropped is for an unreproduced serious finding only (status verified)"),
+                 "code-review-2: a reproduced finding is never dropped"),
                 ({"code-review-1": dropped, "code-review-2": fixed, "code-review-3": dropped},
-                 "code-review-3: dropped is for an unreproduced serious finding only (status mild)")):
+                 "code-review-3: dropped is for a serious or catastrophic finding")):
             with self.subTest(case=case):
                 dispositions.write_text(json.dumps(case))
                 result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
@@ -2393,6 +2393,34 @@ class ReviewTests(unittest.TestCase):
         self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
         rows = [row for row in self.outcome_rows() if row["row"] == "finding"]
         self.assertEqual(rows[0]["disposition"], "dropped")
+
+    def test_dropped_takes_a_not_runnable_finding_refuses_a_failed_repro_and_needs_the_person_for_catastrophic(self):
+        # The review of PR #67 (codex-review-1): a not_runnable finding with a valid quote is `verified` with no
+        # run, and the prover brief says it is dropped when it names no realistic trigger.
+        status = MOD.initial_status({"from_dropout": False, "prover_result": {}, "rank": "serious",
+                                     "evidence_valid": True, "reproduced": False, "not_runnable": "no user hits it"})
+        self.assertEqual(status, "verified")
+        found = {"status": status, "reproduced": False, "receipts": {}, "rank": "serious", "prover_rank": "serious"}
+        self.assertIsNone(MOD.dropped_refused(found))
+        failed = dict(found, status="unverified", receipts={"1": {"ran": True, "exit_code": 1}})
+        self.assertIn("failed on the unpatched copy", MOD.dropped_refused(failed))
+        catastrophic = dict(found, rank="catastrophic", prover_rank="catastrophic")
+        self.assertIsNone(MOD.dropped_refused(catastrophic))
+        self.assertTrue(MOD.kept_from_the_person(catastrophic))
+
+    def test_dropped_on_a_catastrophic_finding_needs_the_person(self):
+        self.reviewer("claude", code_finding())
+        self.prove({"code-review-1": proof(rank="catastrophic", repro={"command": "true", "patch": FIX})})
+        review = self.review()
+        self.assertEqual(review["findings"][0]["rank"], "catastrophic")
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "no user meets it"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped}))
+        result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+        self.assertIn("code-review-1: a catastrophic or unranked finding is dropped only when the person said so",
+                      result.stderr)
+        dispositions.write_text(json.dumps({"code-review-1": dict(dropped, person_approved=True)}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
 
     def test_r23_follow_up_is_refused_for_a_mild_finding_and_for_a_repro_that_never_ran(self):
         self.scenario["codex"]["sandbox"] = False

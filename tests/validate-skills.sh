@@ -177,7 +177,8 @@ while IFS= read -r dir; do
     # 2026-10-12: +213 for the rank-by-consequence rule, the mild-only
     # landing and the `settled` disposition (R22) (Felipe).
     # 2026-10-13: +63 for the `follow-up` disposition (R23) and the three-run cap.
-    receiving-code-review)         limit=935   ;;
+    # 2026-11-30: +10 (935 to 945) for the `dropped` disposition (Felipe).
+    receiving-code-review)         limit=945   ;;
     # 2026-10-13: +17 for the pointer to the landing rules.
     cadence)                       limit=557   ;;
     *)                              limit=500  ;;

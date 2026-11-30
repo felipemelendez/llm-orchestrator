@@ -8,7 +8,11 @@ A finding ranked serious or catastrophic carries one of two things:
   it.
 
 A serious or catastrophic finding with neither is recorded `dropped`, with
-the reason, and never causes a fix, a ticket or another round. It is not
+the reason, and never causes a fix, a ticket or another round. An agent may
+drop a serious finding on its own; a catastrophic or unranked one is dropped
+only when the person says so (`"person_approved": true`), asked in full: the
+finding in plain words, why it has no reproduction or realistic trigger, what
+stays blocked until they answer, and the recommendation (usually: drop it). It is not
 downgraded to mild and fixed anyway. A guard against a hostile or unlikely
 scenario the product does not face is not a finding; a forced failure or a
 split-second race nobody meets in ordinary use is noted, not built. Raising a
@@ -18,8 +22,10 @@ trigger.
 ## The round bound
 
 - Mild findings never start another review round. They are fixed without
-  re-review, or filed as a follow-up; a mild fix that would change behaviour
-  is filed as a follow-up instead of made.
+  re-review, or recorded `ignored` with the reason (`orch-review.py record`
+  accepts that for a mild finding without the person). A mild fix that would
+  change behaviour is not made: record it `ignored`, naming the issue or plan
+  task that carries it as new work.
 - A re-review happens only for the fix to a serious or catastrophic finding,
   and it reviews only that fix.
 - After two rounds that still fail on the same change, there is no third

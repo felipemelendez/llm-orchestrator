@@ -72,7 +72,7 @@ passed. A repro that failed on the unpatched copy showed the bug and is
 refused; a repro that never ran (sandbox or runner failure) proved nothing and
 is refused too. The R21/R22 guard applies (reproduced, catastrophic or
 unranked findings are never follow-ups). A NOT-READY review whose every
-blocking finding is recorded `refuted`, `settled` or `follow-up` lands like
+blocking finding is recorded `refuted`, `settled`, `follow-up` or `dropped` lands like
 READY-WITH-FIXES. The outcome log records the disposition like the others.
 
 **Dispatch.** Before dispatching a ticket, the controller runs the
