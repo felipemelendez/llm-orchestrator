@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "defaultMode": "auto",
+    "deny": [
+      "Bash(gh pr merge:*)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git push *:main*)",
+      "Bash(git push *:master*)"
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "env": {
+    "ORCH_LANE": ""
+  }
+}

@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+- **Lanes: one lead session, one background session per ticket.** The new
+  `lanes` skill and `scripts/orch-lane.sh` (`add`, `start`, `status`, `fix`,
+  `done`) start each ticket as a `claude --bg` session in its own worktree,
+  with merging and pushes to main denied. The lead lands their pull requests
+  one at a time. The task ledger lives outside Git, so a new lead picks up
+  with `orch-lane.sh status`. This is slice 1 of `docs/specs/lanes.md`.
+
 ## [0.20.1] - 2026-11-30 — agents are not cut off mid-job
 
 - **Agents are no longer cut off by a step limit.** The explorer, spec

@@ -1,0 +1,341 @@
+# Lanes: one lead, short-lived ticket sessions
+
+Status: reviewed spec; slice 1 built
+Target path: `docs/specs/lanes.md`.
+
+## What this is
+
+A **lane** is a fresh Claude Code session that owns one ticket (or a short chain of tickets on the same files)
+in its own git worktree. It writes, reviews and fixes its own change, opens a pull request whose body is its
+hand-in card, tells the lead, and ends.
+The **lead** is the one session the owner talks to. It never writes code: it picks work, starts lanes, reads
+cards, and lands branches one at a time.
+
+The owner's Phoebe build ran this shape on its own layer (`~/Phoebe-orchestration/hooks/orch.py`, 8,846 lines,
+plus `board/`). Measured there: merges to main rose from about 25 to about 67 a day, and lead sessions lasted
+300 to 600 minutes instead of handing over every 12 to 28 minutes (`board/metrics.tsv`, `board/lanes/metrics.tsv`).
+This spec keeps that shape and drops most of the machinery, because Claude Code now ships the parts Phoebe built
+by hand (background sessions, resume, cross-session messages, idle notices, session listing).
+
+### Words used here
+
+- **Worktree**: a second checkout of the same repository in its own folder, on its own branch.
+- **Background session**: a Claude Code session started with `claude --bg "<prompt>"`; it runs under a
+  supervisor process with no terminal of its own.
+- **Card**: the fixed-shape pull request body a lane writes when it finishes.
+- **Ledger**: one small file per task saying who owns it and where it stands. It lives outside Git.
+- **Landing**: merging a finished pull request into main after its checks pass.
+
+## Built-in primitives: what was checked in the docs (2026-11-30)
+
+| Need | Primitive | Page (code.claude.com/docs/en/…) | What it says |
+|---|---|---|---|
+| Start a lane with no terminal | `claude --bg --name <n> "<prompt>"` | agent-view | Runs under a supervisor; survives closing the shell; runs in the folder it was launched from |
+| Know if a lane is alive | `claude agents --json --all` | agent-view | `state`: `working`, `blocked`, `done`, `failed`, `stopped`. `--all` keeps finished ones listed. Do not parse `~/.claude/jobs/` |
+| Continue a lane with new words | `claude --resume <sessionId> --bg "<prompt>"` | agent-view | Continues the same conversation as a background session (v2.1.257+). `claude respawn` takes no prompt, so it is not used |
+| Lead hears a lane finished | lane's `SendMessage` to the lead's fixed name; lead's `notify_when_idle` | cross-session-messaging | Plain text over a local socket; wakes an idle session; never counts as the owner's consent. The idle notice is one-shot, belongs to the session that asked, expires after 12 hours |
+| Worktree isolation | background sessions move into `.claude/worktrees/` unless already in a linked worktree | agent-view | We start the lane inside the plugin's worktree, so no second one is made |
+| Account | `CLAUDE_CONFIG_DIR` | agent-view | A different config folder runs as a separate supervisor with its own sessions |
+| What a lane inherits from the launching shell | PATH, provider selection, model aliases | agent-view | Other variables must come through the settings `env` block |
+
+Considered and not used:
+
+- **Agent teams** (agent-teams page): experimental; "no session resumption with in-process teammates", "lead is
+  fixed", "one team per session". Lanes must outlive any one lead.
+- **Subagents with `isolation: worktree`** (sub-agents page): results return into the caller's context, which is
+  what filled Phoebe's lead every 12 to 28 minutes (`orchestration-lanes-2026-11-10/REPORT-to-Felipe.md` 21-23).
+  Lanes still use subagents inside themselves for review.
+- **tmux tabs** (`orch.py` `open_tab`, `lane_run_script`): replaced by `claude --bg`.
+
+Proven by one live run (Claude Code 2.1.332, 2026-11-30, slice 1):
+
+- `claude --bg --name <n> --settings <file>` is accepted; the file's `env` reached the session's Bash
+  (`ORCH_LANE is set to probe`) and its `permissions.defaultMode: "auto"` applied (`auto mode on`). No fallback.
+- A background session will not start in a folder Claude Code has not trusted ("Workspace not trusted. Run
+  `claude` in <dir> once and accept the trust prompt"). A worktree under the project's `.worktrees/` inherits the
+  project's trust, so lanes start without a prompt once the project itself is trusted.
+- `claude agents --json --all` rows carry `id` (8-character short id), `sessionId`, `name`, `state`, `cwd`,
+  `kind`, `startedAt`, and while the process lives `pid` and `status`. `claude --bg` prints
+  `backgrounded · <id> · <name>`.
+- `claude --resume <sessionId> --bg` on a finished session whose process still lingers starts a copy with a new
+  session id ("session d3e50fc2 is already running in the background, so this started a copy as 7b7248db"). The
+  CLI help says resume continues the session once it is stopped, so `fix` stops the lingering process first and
+  refuses, without touching the ledger, if Claude still reports a copy. Resuming after a stop was not run live
+  (the probe's second resume was refused by the permission classifier).
+
+## 1. Roles and invariant rules
+
+| Role | Writes code | Merges | Talks to owner | Lifetime |
+|---|---|---|---|---|
+| Owner | no | decides | | |
+| Lead (one per project, fixed name `lead`) | never | the only one | the only one | hours; a successor takes the same name |
+| Lane | only in its own worktree | never | never (asks the lead) | one ticket or short chain; ends at hand-in |
+| Subagents inside a lane | in the lane's worktree | never | never | one job |
+
+Rules, each with what makes it true:
+
+1. One lead. The lead is the session named `lead` (`claude --name lead`, or `/rename lead`). Session-start shows
+   the ledger to every session but tells only the session named `lead` to act on it; any other session is told it
+   is not the lead and starts nothing. Fault: two lead sessions doing each other's work ("Why the fuck did you end
+   up doing work from the other orchestration session?"; `kickoffs/2026-11-28-evening-one-session/KICKOFF.md:45`,
+   "the worktree rule is enforced only by this note"). Follows: Cognition (one writer per branch).
+2. The lead plans and lands; it never implements. Follows: Cursor "scaling agents" (planners never implement).
+3. Only the lead lands, one landing at a time. Lanes have `gh pr merge` and pushes to the base branch in their
+   permission deny rules. Follows: Gastown Refinery (`GASTOWN-TRIAL.md` row 12, serialized merge); Phoebe trial,
+   "It cannot change main" (`REPORT-to-Felipe.md` section 2).
+4. Only the lead talks to the owner. A lane that needs a decision writes it in its card and ends; the lead puts it
+   to the owner in full. Follows: Phoebe `REPORT-to-Felipe.md` section 2.
+5. A lane works its own ticket and nothing else; other work it finds goes on its card. Follows: Cursor (workers
+   own their change end to end).
+
+## 2. The ledger
+
+**Where:** `~/.llm-orchestrator/sessions/<project-hash>/lanes/`, beside the worktree registry the materialize
+engine already keeps in `sessions/<hash>` (`scripts/orch-worktree-materialize.sh:52`). Never in Git, so no
+bookkeeping merges.
+
+**Format:** one file per task, `<id>.task`, plain `key: value` lines:
+
+```
+id: T12
+title: Delete only what the job built
+ticket: tickets/T12.md
+status: ready | running | handed-in | landed | escalated | dropped
+blocked_by: T9, T10
+session: <sessionId>
+config_dir: <CLAUDE_CONFIG_DIR used, or empty>
+branch: orch/lanes/T12
+worktree: /path/.worktrees/T12
+pr: 1234
+attempts: 1
+note: free text
+```
+
+A task is startable only when every `blocked_by` id is `landed`. Landed and dropped files move to `done/`.
+`owner.md` beside them holds questions waiting on the owner, each complete on its own (what, why, exactly what to
+do, the recommendation).
+
+**Who writes:** only `orch-lane.sh`, run by the lead. Every write is temp file then rename, one file per task, so
+two writers can never leave a half-written or interleaved file; the worst case of a mistaken second writer is one
+task's last write winning, which rule 1 prevents. Lanes never touch the ledger; their card is the pull request
+body. Follows: Gastown beads (durable work record outside the session, `docs/concepts/propulsion-principle.md`),
+without Dolt or a server.
+
+**A fresh lead resumes with one command:** `orch-lane.sh status` prints the open tasks, each running lane's state
+from `claude agents --json --all` (once per config folder in use), cards not yet read (pull requests in
+`handed-in` the lead has not acted on), `owner.md`, and what is ready to start. No handoff document is written;
+the ledger is the handoff. It replaces 5,000-word handoffs and `board/STATE.md` with its 16 KB cap.
+
+## 3. Lane lifecycle
+
+### Start
+
+`orch-lane.sh start <id> [--model <m>]`:
+
+1. Refuses if the task is not `ready` or a blocker is not `landed`.
+2. Makes the worktree with the existing engine under the constant owner id `lanes`:
+   `orch-worktree-materialize.sh lanes <id>` (atomic claim, rollback on failure, branch `orch/lanes/<id>`).
+   A constant id means any successor lead can release the claim and land the branch; the engine keys both to
+   the owner id (`orch-worktree-materialize.sh:122-125`, `orch-worktree-integrate.sh:237`).
+3. Writes the lane settings (from `templates/lane-settings.json`): `permissions.defaultMode: "auto"` so the lane
+   does not stall on prompts (Phoebe started lanes with `--permission-mode auto`, `orch.py:2286`); the deny rules
+   of rule 3; `crossSessionInbound: "accept"`; and `env: {"ORCH_LANE": "<id>"}`, because a background session does
+   not inherit other shell variables.
+4. Runs, from inside the worktree: `claude --bg --name lane-<id> --settings <file> "<kickoff>"` (account variables
+   from section 7 go in the same `env` block).
+5. Reads the new session id from `claude agents --json --all`; writes `running`, `session`, `branch`, `worktree`,
+   `attempts+1`.
+6. The lead subscribes: `SendMessage` to `lane-<id>` with `notify_when_idle`. It re-subscribes on every message
+   to a lane and at every `status`, because the notice is one-shot and belongs to the session that asked.
+
+Follows: Gastown `gt sling` (hand a task to a fresh worker; "if it's on your hook, run it").
+
+### Kickoff (the whole prompt)
+
+```
+You are lane <id> of <project>. The lead is the session named "lead".
+Task: <title>. Ticket: <path>. Branch: <branch>. Worktree: <path>.
+Read <plugin>/skills/lanes/references/lane.md, then begin. Nothing else is required reading.
+```
+
+Budget: kickoff under 300 tokens; required reading before work (the lane page plus the ticket) under 4,000.
+What the session loads on its own (system prompt, project CLAUDE.md and AGENTS.md, skill list) is the project's
+to keep small. Target at the lane's first tool call: under 25,000 tokens, against about 61,000 in Phoebe
+(`board/lanes/metrics.tsv`, `first_call`: 61,086 to 61,965). These are targets measured once, not enforced caps.
+
+`lane.md` says: begin at once; work only in this worktree; open a draft pull request at the first commit
+(`skills/finishing-a-branch/SKILL.md:84-85`); pick the cadence path for the change and run its review with
+subagents; commit code only (no plan, record or work-log files); when done, set the pull request body to the
+card, mark it ready or leave it draft as the result says, send the lead one line, and end.
+
+### Hand-in card (the pull request body)
+
+```
+lane: <id>   head: <sha>
+result: READY | BLOCKED | GAVE-UP
+did: <what changed>
+checked: <commands run, with their pass line>
+review: <verdict, findings fixed>
+not done / risks: <lines>
+for the owner: <a complete question, or none>
+```
+
+Then one message to `lead`: `lane <id>: PR #<n>, <result>`. The lead sets the task to `handed-in`.
+Follows: Phoebe `HANDBACKS.md` RELEASED lines (head, clean, what was done and not, next step), in a fixed shape.
+
+### End, fixes, landing
+
+The lane ends at hand-in; nothing waits. A finished background session's process is stopped by the supervisor
+after about an hour unattached (agent-view page), so a waiting lane would be unreachable anyway.
+
+- **Fix needed:** the lead runs `orch-lane.sh fix <id> "<what>"`, which is
+  `claude stop <id>` (the lingering process, if any) then `claude --resume <session> --bg "<what>"` with the
+  same settings; the lane continues with its full history,
+  updates its card and messages again.
+- **Landed:** the lead lands through `skills/finishing-a-branch` (landing verdict, `gh pr ready`, `gh pr merge`),
+  the one landing path. Then `orch-lane.sh done <id>`: `git worktree remove`, `orch-worktree-materialize.sh
+  --release lanes <id>`, task to `done/`. (`orch-worktree-integrate.sh` removes worktrees only after its own local
+  merge, `:302`, `:501`, so it is not used for pull-request landings.)
+
+Follows: Gastown polecat lifecycle (`docs/concepts/polecat-lifecycle.md`: "Done means idle — session dies").
+
+### Death and stalls
+
+On each idle notice, and at `status`, the script compares each `running` task with `claude agents --json --all`:
+
+| Lane state | Card on the PR | Meaning | Action |
+|---|---|---|---|
+| `done` | yes | finished | lead reads card |
+| `done` | no | stopped early | `fix <id> "continue; write your card when done"` |
+| `failed` / `stopped`, account limit in its log | either | at its limit, not dead | restart on the next account; attempts unchanged |
+| `failed` / `stopped`, other cause | either | died | `fix <id> "continue"`; attempts +1 |
+| `blocked` | | waiting on a prompt or input | lead tells owner in full (what, where to answer) |
+
+At the third non-limit failure the task goes `escalated` with a complete entry in `owner.md`.
+An account limit does not count: "If a helper meets a limit, its ticket is started again on the next account"
+(`REPORT-to-Felipe.md:15-16`); at its limit is not dead (`:177`). No turn, token, time or concurrency caps.
+Follows: Gastown respawn limit 3 (`internal/cmd/polecat_spawn.go:121`, `internal/cmd/sling.go:176`), liveness by
+state rather than patrol agents.
+
+The one guard kept, and its fault: after a reboot `status` lists dead lanes but does not restart them all at once;
+the lead restarts them one per command. Fault: load average 32 and "It has 17 shells open. Why?" when everything
+restarted together.
+
+## 4. Ownership
+
+Mechanisms, all existing or built in: the worktree registry claim (`orch-worktree-materialize.sh`, create-time);
+the `.orch-active` mutex and SubagentStop reaper (`scripts/hooks/orch-worktree-reaper.sh`) for subagents writing
+inside a lane; Claude Code keeping a background session in its own worktree (agent-view page); and rule 1's single
+named lead, which answers the recorded incident (two leads, not two lanes).
+
+Not built: a PreToolUse hook refusing writes in another lane's worktree. No incident of a lane writing in another
+lane's worktree is on record. Add it if one occurs: about 60 lines, reading `ORCH_LANE` against a marker file.
+
+## 5. Merging
+
+Only the lead lands, one at a time, through `skills/finishing-a-branch` (section 3). The project may substitute its
+own landing command (Phoebe: `landing-batch.sh`). Lane deny rules in `templates/lane-settings.json`:
+`Bash(gh pr merge:*)`, `Bash(git push origin main*)`, `Bash(git push * HEAD:main*)` and base-branch equivalents.
+
+No bookkeeping merges: ledger, owner questions and reviews live outside Git; the card is the pull request body.
+About half of Phoebe's merges were records; those disappear.
+
+## 6. Idle capacity without the owner asking
+
+`orch-lane.sh status` ends with one line, always:
+`ready and unassigned: <ids>` or `nothing ready; <n> running; <n> waiting on owner`.
+Session-start prints it when a ledger exists; the lead runs `status` after every lane message or idle notice and
+starts every ready task it has no written reason to hold. No number of lanes is fixed.
+Fault: the owner asked "is everything that can be done in parallel being done in parallel?" and reversed a
+four-lane cap ("the count of four agents is not a limit"). Phoebe's `max_lanes: 4` (`board/accounts.json`) is not
+carried over. Follows: Gastown propulsion principle.
+
+## 7. Multiple accounts
+
+Project-side. If `ORCH_LANE_ENV` names an executable, `start` runs it with the task id and the accounts already
+tried, and puts its `KEY=VALUE` output lines (e.g. `CLAUDE_CONFIG_DIR=~/.claude-tribe`) into the lane settings
+`env` block; the ledger records `config_dir`. Reason: which logins are separate and what plans allow are known only
+to the project (`REPORT-to-Felipe.md` section 3: claude and mythos were one login). Follows: Gastown `gt account`
+(a file and a lookup; "about 40 lines", `GASTOWN-TRIAL.md` section 3).
+
+## 8. What the plugin ships
+
+| File | New/changed | Size |
+|---|---|---|
+| `skills/lanes/SKILL.md` | new: the lead's page (the five rules, the loop: status, start, read cards, fix, land, done) | ~110 lines |
+| `skills/lanes/references/lane.md` | new: the lane's only required reading | ~60 lines |
+| `scripts/orch-lane.sh` | new: `add`, `start`, `status`, `fix`, `done`, `drop` | ~280 lines, bash 3.2 |
+| `templates/lane-settings.json` | new: permission mode, deny rules, inbound accept, env | ~20 lines |
+| `scripts/hooks/session-start.sh` | changed: print `status` when a ledger exists; act-on-it line only for `lead` | +15 lines |
+| `tests/test-orch-lane.sh` | new | ~220 lines |
+| `README.md`, `ARCHITECTURE.md`, `AGENTS.md` (unmarked part) | changed: one paragraph each | ~30 lines |
+
+Not built: tmux container; lease file; inbox folder; `wait` command (idle notices replace it); notice system
+(SendMessage replaces it); lost-agents log (ledger plus `claude agents` replaces it); account scanner; ownership
+hook (section 4); context or dispatch guards with token thresholds (Phoebe's 600,000-token guard refused a needed
+dispatch, `hooks/context-guard.py:317`); state-page size caps; lead auto-restart; metrics files; agent teams.
+
+What a project deletes from Phoebe's layer on adoption: `hooks/orch.py` lane, lease, wait, notice, check and
+accounts commands; `board/STATE.md`, `orchestrator.lease`, `notice/`, `inbox/`, `lost-agents/`, `lanes/*.json`,
+`*.run.sh`, `*.settings.json`, `lead-restart/`, `retired*`; `hooks/context-guard.py` and `dispatch-guard.py`;
+numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKTREES.md`. It keeps
+`landing-batch.sh` / `landing-plan.py` as its landing command and an account script for `ORCH_LANE_ENV`.
+
+## 9. Acceptance, rollout, risks, settled decisions
+
+### Acceptance criteria (each observable)
+
+1. One live run: `claude --bg --settings <file>` is accepted and the setting applies (or the fallback is used and
+   recorded in the spec).
+2. `orch-lane.sh start T1` makes worktree `orch/lanes/T1`, a background session `lane-T1` in `auto` mode with
+   `ORCH_LANE=T1` visible in its Bash, and task `running`; `claude agents --json --all` shows it `working`.
+3. In a lane, `gh pr merge 1` is refused by permission rules.
+4. The lane opens a draft PR at its first commit, ends with the card as PR body, and its message wakes `lead`.
+5. `orch-lane.sh fix T1 "<words>"` resumes the same session id and the lane acts on the words.
+6. A second session not named `lead` sees the ledger at start and starts nothing.
+7. A successor `lead` session, given only "continue", runs `status`, names every running lane, unread card and
+   ready task, re-subscribes to idle notices, and can `done` a lane the earlier lead started.
+8. Stopping a lane shows it as died in `status`; three non-limit failures set `escalated` with an `owner.md` entry;
+   a simulated limit restarts on the next account without counting.
+9. A lane's tokens at its first tool call are under 25,000 on this repo (read from the transcript, once).
+10. Over one working day on a real project: no commit on main that only touches records; no lane missing from
+    `status`.
+
+### Staged rollout
+
+- **Slice 1 (ships alone):** `scripts/orch-lane.sh` (`add`, `start`, `status`, `fix`, `done`),
+  `templates/lane-settings.json`, `skills/lanes/SKILL.md`, `skills/lanes/references/lane.md`,
+  `tests/test-orch-lane.sh`. Starts with criterion 1. Removes tmux, the lease, the wait loop and handoff files.
+- **Slice 2:** session-start line and the `lead`-only rule; death handling and escalation.
+- **Slice 3:** `ORCH_LANE_ENV` and limit restarts on the next account.
+- **Slice 4:** Phoebe adopts it for one evening's tickets; compare merges/day and lead minutes with
+  `board/metrics.tsv`; then delete the listed Phoebe parts.
+
+### Risks
+
+- `claude --bg` flags or `agents --json` fields change: the script reads only `state` and the id.
+- Messages are held when lead and lane are in different permission classes (messaging page, inbound default):
+  both run in `auto`; lanes set `crossSessionInbound: accept`.
+- An idle notice expires after 12 hours or is lost on lead handover: `status` at session start covers it.
+- `auto` mode lets a lane run commands without prompts inside its worktree; the deny rules keep merge and push to
+  main out of its reach.
+
+### Settled decisions (the owner is not asked)
+
+1. Draft pull request at the first commit (`skills/finishing-a-branch/SKILL.md:84-85`).
+2. Account choice is a project script, not plugin code.
+3. An account limit does not count toward the three attempts; the task restarts on the next account
+   (`REPORT-to-Felipe.md:15-16`, `:177`).
+4. The lead lands without asking and reports afterwards in one line (LAWS Ruling 6;
+   `skills/finishing-a-branch/SKILL.md:8`). Anything visual still waits for the owner's look, as now.
+
+## 10. Cadence path and protected files
+
+Path: **Full.** With the hook gone the build still has shared state written across sessions (task files, PR
+bodies), ordering (blockers, serialized landing) and retries with side effects (resume, account restart) — Full
+signals in `skills/cadence/SKILL.md` line 31. Full means: this spec reviewed, two independent blind code reviews,
+findings resolved, independent verification against the acceptance list.
+
+Protected files touched: none (`AGENTS.md` only outside its `ORCH:LAWS` section). Hub touched:
+`scripts/hooks/session-start.sh` (every session runs it; its tests must pass). `hooks/hooks.json` is no longer
+touched.
