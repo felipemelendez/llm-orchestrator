@@ -23,9 +23,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   nothing in the plugin read its output file, and no output file exists on this
   machine, yet it started a process after every Skill call. The `PostToolUse`
   hook entry is gone with it, and `ORCH_TELEMETRY` no longer does anything.
-  The one unrelated check its test suite held (dry-run does not disarm the
+- **Upgrade note for `--copy` installs with hand-wired hooks.** Re-running
+  `install.sh --copy` removes the two scripts but leaves your project's
+  `.claude/settings.json` alone. If you copied the hook entries into it by
+  hand, delete the ones whose command ends in `orch-retry-cap.sh` (under `Stop`
+  and `SubagentStop`) and `skill-telemetry.sh` (under `PostToolUse`); otherwise
+  they call files that no longer exist. Keep your other hooks.
+- **Moved check.** The one unrelated check the telemetry test suite held (dry-run does not disarm the
   destructive-git guard) moved to `tests/test-destructive-git-guard.sh`.
-- **Old files are pruned once per session, not at every turn end.** Deleting
+- **Old files are pruned once per session, not at every turn end.** It
+  happens when a session starts, not after compaction, clear or resume, and not
+  under `ORCH_HOOK_DRY_RUN=1`; turning off `orch-session-start` turns it off
+  too. Deleting
   old trash, cached research, toolchain and architecture caches and handoff
   markers moved from `orch-stop.sh` to the new `scripts/lib/orch-prune.sh`,
   which `session-start.sh` runs. The same ages apply, and

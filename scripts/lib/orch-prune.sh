@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # LLM Orchestrator retention pruning. Run once per session by
-# scripts/hooks/session-start.sh (it used to run at every turn end, in
-# orch-stop.sh). Deletes by age only, under ${ORCH_HOME:-~/.llm-orchestrator}:
+# scripts/hooks/session-start.sh, on source "startup" only and not in a dry
+# run (it used to run at every turn end, in orch-stop.sh). Deletes by age only, under ${ORCH_HOME:-~/.llm-orchestrator}:
 #   memory/.trash/*.md, toolchain/, architecture/   ORCH_SESSION_RETENTION_DAYS (default 90)
 #   research/cache/*.md   ORCH_RESEARCH_RETENTION_DAYS (default 30), or the
 #                         file's own `cache_ttl_days:` frontmatter

@@ -97,7 +97,7 @@ block of `.claude/settings.json`.
 
 | Hook | What it does | On by default | Off with `minimal` | Name to turn it off |
 |---|---|---|---|---|
-| `session-start.sh` | Adds a short note on when skills apply; in a cadence project, the lock check and reply format | yes | stays on, without the recovery note after compaction | `orch-session-start` |
+| `session-start.sh` | Adds a short note on when skills apply; in a cadence project, the lock check and reply format. When a session starts (not after compaction, clear or resume) it also deletes old trash and cached research, so turning this hook off turns that deletion off too | yes | stays on, without the recovery note after compaction | `orch-session-start` |
 | `user-prompt-submit.sh` | Reminds the assistant of the reply format each turn, in cadence projects only | yes | yes | `orch-user-prompt-submit` |
 | `orch-handoff-nudge.sh` | Reminds the assistant once to write a handoff note when the conversation gets long (see `ORCH_CONTEXT_HANDOFF_TOKENS` below) | yes | yes | `orch-handoff-nudge` |
 | `guard-no-verify.sh` | Refuses git commands that skip git's hooks or commit signing (`--no-verify` and similar) | yes | yes | `orch-guard` |
@@ -106,7 +106,7 @@ block of `.claude/settings.json`.
 | `subagent-stop.sh` | Checks that a helper agent's report has the expected shape | yes | yes | `orch-subagent-stop` |
 | `orch-cadence-stop.sh` | Checks the cadence lock at the end of each turn, in cadence projects only | yes | no | `orch-cadence-stop` |
 | `orch-task-cleanup.sh` | Removes temporary files of finished tasks | yes | yes | `orch-task-cleanup` |
-| `orch-stop.sh` | Clears stale lock folders and worktree records left by finished work. The same name also turns off the once-per-session deletion of old trash and cached research, which `session-start.sh` runs | yes | no | `orch-stop` |
+| `orch-stop.sh` | Clears stale lock folders and worktree records left by finished work. The same name also turns off the deletion of old trash and cached research that `session-start.sh` runs when a session starts | yes | no | `orch-stop` |
 
 - **Profiles.** `ORCH_HOOK_PROFILE=standard` is the default.
   `ORCH_HOOK_PROFILE=minimal` turns off the hooks marked above.
@@ -143,7 +143,7 @@ has no switch; a locked file changes only by
 | `ORCH_STRICT_CADENCE_LOCK=1` | Lets the end-of-turn lock check block, once per session |
 | `ORCH_SESSION_MAX_CHARS` | Cap on the text added at session start (default 8000) |
 | `ORCH_HOME` | Where the plugin keeps its files (default `~/.llm-orchestrator`) |
-| `ORCH_HOOK_DRY_RUN=1` | Hooks print what they would do, and do nothing. The guards, the completion check and `orch-stop.sh` ignore it |
+| `ORCH_HOOK_DRY_RUN=1` | Hooks print what they would do, and do nothing; session start deletes no old files. The guards, the completion check and `orch-stop.sh` ignore it |
 
 ### Where the plugin keeps its files
 

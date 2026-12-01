@@ -74,6 +74,10 @@ has "$TMPL" 'Isolation: none declared — worked in' && ! grep -qF 'None of the 
 has "$SEQ" 'works in the checkout it was started in' \
   && ok "dispatching-subagents states the default" || fail "sequential default" "missing 'works in the checkout it was started in'"
 
+RO='A parallel read-only task (an explorer, a researcher, a reviewer) is not a writer'
+has "$IMPL" "$RO" && has "$TMPL" "$RO" && ! grep -qF 'or parallel task' "$IMPL" "$TMPL" \
+  && ok "a parallel read-only task does not block, in agent and template alike" || fail "read-only sibling wording" "agent and template must both say a read-only parallel task is not a writer, and neither may block on 'parallel task'"
+
 printf '\n%s== controller skills declare the mode ==%s\n' "$DIM" "$RESET"
 has "$PAR" "$MODE_DECL" \
   && ok "dispatching-parallel-agents carries the declaration string" || fail "parallel declaration string" "$PAR"

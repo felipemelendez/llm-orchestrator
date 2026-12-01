@@ -248,7 +248,7 @@ cat > "$CACHE/research/cache/fresh.md" <<'EOF'
 EOF
 touch -t "$(date -v-1d +%Y%m%d%H%M 2>/dev/null || date -d '1 day ago' +%Y%m%d%H%M)" "$CACHE/research/cache/fresh.md"  # portable-ok: BSD-first, GNU fallback
 
-ORCH_HOME="$CACHE" bash "${ROOT}/scripts/hooks/session-start.sh" < /dev/null >/dev/null 2>&1
+printf '{"source":"startup"}' | ORCH_HOME="$CACHE" bash "${ROOT}/scripts/hooks/session-start.sh" >/dev/null 2>&1
 
 if [[ -f "$CACHE/research/cache/long.md" ]]; then ok "90-day TTL keeps 35d-old cache"; else fail "90-day TTL" "long.md was pruned"; fi
 if [[ -f "$CACHE/research/cache/fresh.md" ]]; then ok "Fresh cache survives"; else fail "fresh cache" "pruned"; fi

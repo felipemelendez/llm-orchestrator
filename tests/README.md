@@ -82,7 +82,7 @@ Six sections:
    - UserPromptSubmit → valid JSON, reminder mentions the protocol
    - PreToolUse guard → blocks `--no-verify` (exit 2), allows clean commits (exit 0)
    - SubagentStop → accepts both markdown and JSONL transcripts with a `Status:` block, warns (exit 0) when missing
-   - SessionStart → prunes `memory/.trash/` older than retention; the Stop hook does not
+   - SessionStart → prunes `memory/.trash/` older than retention on `startup` only, never in a dry run; the Stop hook does not
 3. **Portable lock** — sources `scripts/lib/orch-lock.sh`, runs 10 concurrent writers, expects 10 lines; tests `append_line` for shell-injection safety. The writers get a long lock wait, so a busy machine slows the check instead of failing it.
 4. **Classifier** — runs the `/remember` section classifier on 10 canonical facts (`pnpm not npm` → Conventions; `Sara owns auth` → People; `we picked tRPC over GraphQL` → Decisions; etc.). Each fact must land in the expected section.
 5. **--copy install** — runs `install.sh --copy` against a fresh git project, verifies every required file landed (`scripts/lib/orch-lock.sh`, `settings.json`, `output-styles/`, `concise-agent-protocol.md`, etc.), checks the generated `settings.json` is valid JSON, checks `hooks.json` paths are absolute, re-runs SessionStart from the copied install.

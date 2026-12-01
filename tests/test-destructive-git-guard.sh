@@ -580,8 +580,9 @@ OVR=$(printf '{"tool_input":{"command":"git reset --hard"}}' | ORCH_ALLOW_DESTRU
 [[ "$OVR" == "0" ]] && ok "ORCH_ALLOW_DESTRUCTIVE_GIT=1 → git reset --hard allowed" || fail "override" "expected exit 0, got $OVR"
 
 # Moved here from the removed telemetry suite: dry-run must never disarm the guard.
-rc=$(printf '{"tool_name":"Bash","tool_input":{"command":"git reset --hard HEAD~3"}}' \
-      | ORCH_HOOK_DRY_RUN=1 bash "$GUARD" >/dev/null 2>&1; echo $?)
+# rc_for runs the guard inside the MAINDIR fixture, so the result does not
+# depend on the folder the suite was started from.
+rc=$(ORCH_HOOK_DRY_RUN=1 rc_for "git reset --hard HEAD~3")
 if [[ "$rc" == "2" ]]; then ok "guard still blocks under ORCH_HOOK_DRY_RUN (exit 2)"
 else fail "guard not bypassable by dry-run" "expected exit 2, got $rc"; fi
 

@@ -31,9 +31,6 @@ fi
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 MAX_CHARS="${ORCH_SESSION_MAX_CHARS:-8000}"
 
-# Retention pruning, once per session (it used to run at every turn end).
-[[ -f "${ROOT}/scripts/lib/orch-prune.sh" ]] && bash "${ROOT}/scripts/lib/orch-prune.sh" >/dev/null 2>&1 || true
-
 # Read the hook event JSON from stdin to detect the session source. SessionStart
 # fires with source in {startup, clear, compact, resume}. When source==compact,
 # this is the first turn AFTER native compaction — the moment to advise the
@@ -50,6 +47,12 @@ INPUT=""
 # it does not anchor to the top level — fine because the payload does not nest
 # another enum-valued source.)
 SOURCE=$(printf '%s' "${INPUT}" | grep -oE '"source"[[:space:]]*:[[:space:]]*"(startup|clear|compact|resume)"' | sed 's/.*"\([^"]*\)"$/\1/' | head -1)
+
+# Retention pruning, once per session: only on a real start, not on clear,
+# compact or resume, and never in a dry run. (It used to run at every turn end.)
+if [[ "${SOURCE}" == "startup" && "${ORCH_HOOK_DRY_RUN:-0}" != "1" && -f "${ROOT}/scripts/lib/orch-prune.sh" ]]; then
+  bash "${ROOT}/scripts/lib/orch-prune.sh" >/dev/null 2>&1 || true
+fi
 
 # Persist the Claude Code session id so the worktree registry can key ownership
 # on it (used by orch-worktree-materialize.sh --list / --release; NOT on the

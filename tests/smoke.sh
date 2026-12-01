@@ -274,9 +274,19 @@ EOF
   if [[ -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
     ok "Stop hook no longer prunes trash every turn"
   else fail "Stop hook still prunes" "old trash file was deleted at turn end"; fi
-  ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/session-start.sh" < /dev/null >/dev/null 2>&1
+  for _ev in '{"source":"compact"}' '{"source":"clear"}' '{"source":"resume"}'; do
+    printf '%s' "$_ev" | ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/session-start.sh" >/dev/null 2>&1
+  done
+  if [[ -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
+    ok "SessionStart does not prune on compact, clear or resume"
+  else fail "SessionStart pruned mid-session" "old trash file was deleted on compact, clear or resume"; fi
+  printf '{"source":"startup"}' | ORCH_HOME="$SMOKE_TMP/prune" ORCH_HOOK_DRY_RUN=1 bash "${ROOT}/scripts/hooks/session-start.sh" >/dev/null 2>&1
+  if [[ -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
+    ok "SessionStart dry run deletes nothing"
+  else fail "SessionStart dry run pruned" "old trash file was deleted under ORCH_HOOK_DRY_RUN=1"; fi
+  printf '{"source":"startup"}' | ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/session-start.sh" >/dev/null 2>&1
   if [[ ! -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
-    ok "SessionStart prunes trash older than retention"
+    ok "SessionStart prunes trash older than retention on startup"
   else fail "SessionStart trash pruning" "old trash file still present"; fi
 fi
 
