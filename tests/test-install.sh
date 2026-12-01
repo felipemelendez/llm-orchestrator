@@ -558,7 +558,8 @@ fi
 
 # ------------------------------------------------------------
 # P10 — the cadence scripts reach a --copy install, and the removed rule seal
-# does not.
+# does not. (scripts/hooks/orch-cadence-stop.sh is a do-nothing stub until
+# 2026-12-14, so it is copied like any hook script and is not a seal file.)
 # ------------------------------------------------------------
 section "--copy ships the cadence scripts, without the seal (P10)"
 
@@ -569,9 +570,8 @@ else
        "missing $TMP/proj/.claude/skills/cadence/scripts/cadence-init.sh"
 fi
 if [[ -e "$TMP/proj/.claude/skills/cadence/scripts/orch-cadence-check.sh" \
-      || -e "$TMP/proj/.claude/skills/cadence/references/commit-msg" \
-      || -e "$TMP/proj/.claude/scripts/hooks/orch-cadence-stop.sh" ]]; then
-  fail "no seal file is installed" "a lock check, commit hook or end-of-turn lock hook was copied"
+      || -e "$TMP/proj/.claude/skills/cadence/references/commit-msg" ]]; then
+  fail "no seal file is installed" "a lock check or commit hook was copied"
 else
   ok "no seal file is installed"
 fi

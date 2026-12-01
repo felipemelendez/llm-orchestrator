@@ -152,7 +152,6 @@ disk_refused "96,000 characters of copies" "' && '.join('cp -R a%d b%d' % (i, i)
 disk_refused "a 1.5 MB line" "'printf %s ' + 'a' * 1500000 + '; mkdir /tmp/claude-%d/pr' % os.getuid()"
 check_latency "subagent-stop.sh"            "$TRANSCRIPT_EVENT"
 check_latency "orch-verify-gate.sh"         "$TRANSCRIPT_EVENT"
-check_latency "orch-stop.sh"                "$TRANSCRIPT_EVENT"
 # The lanes StopFailure hook runs in every session. Timed on the path nearly
 # all of them take: a git repository with no lanes ledger, so it exits after
 # the project hash and one file test.

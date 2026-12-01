@@ -97,7 +97,7 @@ block of `.claude/settings.json`.
 
 | Hook | What it does | On by default | Off with `minimal` | Name to turn it off |
 |---|---|---|---|---|
-| `session-start.sh` | Adds a short note on when skills apply; in a cadence project, the rulebook line and reply format. When a session starts (not after compaction, clear or resume) it also deletes old trash and cached research, so turning this hook off turns that deletion off too | yes | stays on, without the recovery note after compaction | `orch-session-start` |
+| `session-start.sh` | Adds a short note on when skills apply; in a cadence project, the rulebook line and reply format. When a session starts (not after compaction, clear or resume) it also deletes old trash and cached research and clears stale lock folders and worktree records left by finished work, so turning this hook off turns that cleanup off too | yes | stays on, without the recovery note after compaction | `orch-session-start`; `orch-stop` turns off only the cleanup |
 | `user-prompt-submit.sh` | Reminds the assistant of the reply format each turn, in cadence projects only | yes | yes | `orch-user-prompt-submit` |
 | `orch-handoff-nudge.sh` | Reminds the assistant once to write a handoff note when the conversation gets long (see `ORCH_CONTEXT_HANDOFF_TOKENS` below) | yes | yes | `orch-handoff-nudge` |
 | `guard-no-verify.sh` | Refuses git commands that skip git's hooks or commit signing (`--no-verify` and similar) | yes | yes | `orch-guard` |
@@ -105,7 +105,6 @@ block of `.claude/settings.json`.
 | `orch-verify-gate.sh` | The completion check ([what it does](../README.md#what-happens-by-default)) | yes | yes | `orch-verify-gate` |
 | `subagent-stop.sh` | Checks that a helper agent's report has the expected shape | yes | yes | `orch-subagent-stop` |
 | `orch-task-cleanup.sh` | Removes temporary files of finished tasks | yes | yes | `orch-task-cleanup` |
-| `orch-stop.sh` | Clears stale lock folders and worktree records left by finished work. The same name also turns off the deletion of old trash and cached research that `session-start.sh` runs when a session starts | yes | no | `orch-stop` |
 | `orch-lane.sh` | When a turn of the lead of this project's lanes ends on an API error: at a usage limit, starts a background lead on another account if one is offered; otherwise sends one notification. In any other session it reads one file and does nothing | yes | no | cannot be turned off this way |
 
 - **Profiles.** `ORCH_HOOK_PROFILE=standard` is the default.
@@ -140,7 +139,7 @@ Putting it in front of the git command itself does not work. The
 | `ORCH_CONTEXT_HANDOFF_TOKENS` | The handoff reminder fires once when the conversation passes this many tokens. Default `950000`, a fixed count sized for a 1M-token window: with a smaller window (for example 200k) it never fires unless you lower it, e.g. to `180000` |
 | `ORCH_SESSION_MAX_CHARS` | Cap on the text added at session start (default 8000) |
 | `ORCH_HOME` | Where the plugin keeps its files (default `~/.llm-orchestrator`) |
-| `ORCH_HOOK_DRY_RUN=1` | Hooks print what they would do, and do nothing; session start deletes no old files. The guards, the completion check and `orch-stop.sh` ignore it |
+| `ORCH_HOOK_DRY_RUN=1` | Hooks print what they would do, and do nothing; session start deletes no old files. The guards and the completion check ignore it |
 
 ### Where the plugin keeps its files
 

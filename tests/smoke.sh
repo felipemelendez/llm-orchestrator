@@ -267,14 +267,9 @@ EOF
     ok "SubagentStop treats an empty subagent return as failure, not success"
   else fail "SubagentStop empty-return inversion" "exit=$rc out=$out"; fi
 
-  # Pruning runs once per session: the Stop hook leaves old trash alone, and
-  # SessionStart deletes it.
+  # Pruning runs once per session: SessionStart does it, on a real start only.
   mkdir -p $SMOKE_TMP/prune/memory/.trash
   touch -t 202001010000 $SMOKE_TMP/prune/memory/.trash/old.md
-  ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/orch-stop.sh" >/dev/null 2>&1
-  if [[ -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
-    ok "Stop hook no longer prunes trash every turn"
-  else fail "Stop hook still prunes" "old trash file was deleted at turn end"; fi
   for _ev in '{"source":"compact"}' '{"source":"clear"}' '{"source":"resume"}'; do
     printf '%s' "$_ev" | ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/session-start.sh" >/dev/null 2>&1
   done
@@ -453,7 +448,6 @@ if should_run install; then
   for f in \
       .claude/scripts/lib/orch-lock.sh \
       .claude/scripts/hooks/session-start.sh \
-      .claude/scripts/hooks/orch-stop.sh \
       .claude/scripts/hooks/user-prompt-submit.sh \
       .claude/scripts/hooks/subagent-stop.sh \
       .claude/scripts/hooks/guard-no-verify.sh \
