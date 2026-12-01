@@ -19,6 +19,8 @@
 # (merged over templates/lane-settings.json) and name an account script in
 # ORCH_LANE_ENV: it is run with the task id and the accounts already tried, and
 # its KEY=VALUE lines (e.g. CLAUDE_CONFIG_DIR=~/.claude-two) go to the lane.
+# With none, a session at its usage limit moves to the next of ~/.claude and
+# ~/.claude-* that has this plugin enabled (default_account).
 #
 # The lead is whichever session first runs `add` or `start` (or `takeover`):
 # no start command and no fixed name. Lanes address it by its recorded name.
@@ -85,7 +87,6 @@ is_lead() {
 }
 require_lead() {
   [[ -z "${AUTO:-}" ]] || return 0   # the script's own restart of a lane at its limit
-  ensure_lead
   is_lead || die "this session is not the recorded lead ($(get "${LANES}/lead" session)): it does nothing with lane messages. To take over: orch-lane.sh takeover"
 }
 
@@ -239,11 +240,27 @@ PY
   printf '%s' "${out}"
 }
 
+# default_account <tried>: with no project script, the first of ~/.claude and
+# ~/.claude-* that has this plugin enabled in its settings.json (so it is a
+# real account folder) and is neither tried nor the one in use.
+default_account() {
+  python3 - "$1" "${CLAUDE_CONFIG_DIR:-default}" <<'PY'
+import glob, json, os, sys
+home = os.path.expanduser("~"); tried = set(sys.argv[1].split(",")) | {sys.argv[2]}
+if "default" in tried: tried.add(home + "/.claude")
+for d in [home + "/.claude"] + sorted(glob.glob(home + "/.claude-*")):
+    try: on = json.load(open(d + "/settings.json")).get("enabledPlugins") or {}
+    except (OSError, ValueError, AttributeError): continue
+    if d not in tried and any(v and k.split("@")[0] == "llm-orchestrator" for k, v in on.items()):
+        print("CLAUDE_CONFIG_DIR=" + d); break
+PY
+}
+
 # account_env <id> <tried>: the KEY=VALUE lines of the project's account
-# script, or nothing when ORCH_LANE_ENV is unset. Which logins exist is the
-# project's knowledge, so this is the whole of account selection.
+# script when ORCH_LANE_ENV names one. Without one: nothing for a first start
+# (no account tried: the lane runs where the lead does), else default_account.
 account_env() {
-  [[ -n "${ORCH_LANE_ENV:-}" ]] || return 0
+  if [[ -z "${ORCH_LANE_ENV:-}" ]]; then [[ -z "$2" ]] || default_account "$2"; return 0; fi
   [[ -f "${ORCH_LANE_ENV}" && -x "${ORCH_LANE_ENV}" ]] || die "ORCH_LANE_ENV names ${ORCH_LANE_ENV}, which is not an executable file"
   local out
   out="$("${ORCH_LANE_ENV}" "$1" "$2")" \
@@ -362,6 +379,7 @@ cmd_start() {
       *) die "unknown argument '$1' for start" 2 ;;
     esac
   done
+  ensure_lead
   require_lead
   local f; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}; add it with: orch-lane.sh add ${id} \"<title>\""
@@ -427,7 +445,8 @@ cmd_restart() {
   case "${st}" in running|at-limit) ;; *) die "task ${id} is ${st}; only a started lane restarts. Start it with: orch-lane.sh start ${id}" ;; esac
   [[ -n "${wt}" && -d "${wt}" ]] || die "the worktree of ${id} (${wt:-none recorded}) is gone, so there is nothing to carry on from; see: git worktree list"
   old="$(get "${f}" session)"; cfg="$(get "${f}" config_dir)"; tried="$(get "${f}" tried)"
-  envl="${AUTO:-}"; [[ -n "${envl}" ]] || envl="$(account_env "${id}" "${tried}")" || exit 1
+  envl="${AUTO:-}"   # by hand: another account only at a limit, or when the project's script chooses
+  [[ -n "${envl}" || ( "${st}" != "at-limit" && -z "${ORCH_LANE_ENV:-}" ) ]] || envl="$(account_env "${id}" "${tried}")" || exit 1
   base="$(base_branch)" || exit 1
 
   # Two sessions must never write in one worktree: the old one stops first.
@@ -495,18 +514,13 @@ record_lead() {
     || { rm -f "${tmp}"; die "cannot write ${LANES}/lead"; }
 }
 
-# ensure_lead: the lead is whoever starts using lanes. With no lead recorded,
-# or a recorded lead whose session is no longer running, the session running
-# the command is recorded; a lane never is. Only a lead that is still running
-# keeps another session out.
+# ensure_lead: the lead is whoever the owner gives lane work to. `add` and
+# `start` record the calling session, taking over from any other recorded
+# lead, running or not, and say so; a lane never is recorded. `fix`, `restart`
+# and `done` do not: there a session that is not the lead is refused.
 ensure_lead() {
-  local old; old="$(get "${LANES}/lead" session)"
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" && -z "${ORCH_LANE:-}" ]] || return 0
-  if [[ -n "${old}" ]]; then
-    case "${CLAUDE_CODE_SESSION_ID}" in "${old}"*) return 0 ;; esac
-    ! lead_alive "${old}" "$(get "${LANES}/lead" config_dir)" || return 0
-  fi
-  cmd_takeover
+  is_lead && [[ -n "$(get "${LANES}/lead" session)" ]] || cmd_takeover
 }
 
 # lead_label: the recorded lead, for `status`.
@@ -543,14 +557,11 @@ sys.exit(1)' "$1"
 # new_lead <old-session> <old-config-dir> <env-lines> <tried> <why>: start a
 # background lead and record it, on the old lead's account unless the lines
 # name another. One caller at a time: the mkdir is the claim, and a second
-# caller waits for the first one's lead.
+# caller starts nothing and prints the lead on record.
 new_lead() {
-  local old="$1" oldcfg="$2" envl="$3" tried="$4" why="$5" claim="${LANES}/lead-restart.claim" n=0 sid prompt oldshort where="claude agents"
+  local old="$1" oldcfg="$2" envl="$3" tried="$4" why="$5" claim="${LANES}/lead-restart.claim" sid prompt oldshort where="claude agents"
   [[ -z "$(find "${claim}" -maxdepth 0 -mmin +10 2>/dev/null)" ]] || rmdir "${claim}" 2>/dev/null
-  if ! mkdir "${claim}" 2>/dev/null; then
-    while [[ "$(get "${LANES}/lead" session)" == "${old}" && ${n} -lt 120 ]]; do sleep 0.5; n=$((n + 1)); done
-    say_lead; return 0
-  fi
+  mkdir "${claim}" 2>/dev/null || { say_lead; return 0; }
   unset ORCH_LANE   # a lane starting it must not hand the lead its own lane id: that would silence the lead's hooks
   case "${oldcfg}" in default) unset CLAUDE_CONFIG_DIR ;; "") ;; *) export CLAUDE_CONFIG_DIR="${oldcfg}" ;; esac
   oldshort="$(lane_field "$(agents_json 2>/dev/null || printf '[]')" "${old}" id 2>/dev/null)"
@@ -744,9 +755,9 @@ cmd_done() {
   valid_id "${id}"
   case "${2:-}" in --dropped) dropped=1 ;; "") ;; *) die "unknown argument '$2' for done" 2 ;; esac
   require_lead
-  local f st pr; f="$(task_file "${id}")"
+  local f st pr branch; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
-  st="$(get "${f}" status)"
+  st="$(get "${f}" status)"; branch="$(get "${f}" branch)"
   if [[ ${dropped} -eq 1 && -n "$(get "${f}" session)" ]]; then
     local json state
     json="$(in_cfg "$(get "${f}" config_dir)" agents_json)" || exit 1
@@ -768,6 +779,9 @@ cmd_done() {
   mv -f "${f}" "${LANES}/done/${id}.task" || die "cannot move ${id} to done/"
   rm -f "${LANES}/${id}.settings.json"
   printf '%s %s\n' "${st}" "${id}"
+  [[ ${dropped} -eq 0 && -n "${branch}" ]] || return 0
+  git branch -q -d "${branch}" 2>/dev/null \
+    || printf 'kept the local branch %s: git does not see it as merged here (a squash merge looks so). Delete it with: git branch -D %s\n' "${branch}" "${branch}"
 }
 
 case "${1:-}" in

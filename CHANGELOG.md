@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
+- **Lanes: accounts need no setup.** With `ORCH_LANE_ENV` unset, a lane or
+  lead at its usage limit moves to the next of `~/.claude` and `~/.claude-*`
+  whose `settings.json` has this plugin enabled. A project script stays
+  optional and wins when set.
+- **Lanes: a new session given tickets becomes the lead.** `add` and `start`
+  take over from any earlier lead, running or not, and say so; `fix`,
+  `restart` and `done` still refuse a session that is not the lead.
+- **Lanes: `done` deletes the merged lane branch**, or says in one line that
+  it kept it. A second caller for a new lead no longer waits a minute. The
+  SessionStart hook also runs for a forked session.
 - **The rule seal is removed. A rule changes when the person says so in the
   conversation.** The agent then edits the rule file (`LAWS.md`,
   `cadence.json`, or the marked block in `CLAUDE.md`/`AGENTS.md`), adds the
