@@ -108,7 +108,7 @@ block of `.claude/settings.json`.
 | `orch-cadence-stop.sh` | Checks the cadence lock at the end of each turn, in cadence projects only | yes | no | `orch-cadence-stop` |
 | `orch-task-cleanup.sh` | Removes temporary files of finished tasks | yes | yes | `orch-task-cleanup` |
 | `orch-stop.sh` | Deletes old trash and cached research | yes | no | `orch-stop` |
-| `orch-lane.sh` | When a turn ends on an API error, restarts the session if it is the lead of this project's lanes; in any other session it reads one file and does nothing | yes | no | cannot be turned off this way; `orch-lane.sh lead-off` stops the restarts |
+| `orch-lane.sh` | When a turn of the lead of this project's lanes ends on an API error: at a usage limit, starts a background lead on another account if one is offered; otherwise sends one notification. In any other session it reads one file and does nothing | yes | no | cannot be turned off this way |
 | `skill-telemetry.sh` | Records skill use locally | no (`ORCH_TELEMETRY=1`) | — | `orch-skill-telemetry` |
 
 - **Profiles.** `ORCH_HOOK_PROFILE=standard` is the default.

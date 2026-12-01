@@ -64,11 +64,12 @@ and message the lead again.
 ## Blocked before your first commit
 
 If you need a decision before you have changed anything, there is no pull
-request to carry a card. Run the same `lead-stalled --from-lane <id>` line as
-in Finish, then send the lead it names one message instead:
-`lane <id>: BLOCKED, no PR. <one complete question: what, why, the options,
-your recommendation>`, at most 1,200 characters, and end. The lead answers
-with new instructions.
+request to carry a card. Run
+`bash <plugin>/scripts/orch-lane.sh ask <id> "<one complete question: what, why, the options, your recommendation>"`,
+at most 1,200 characters. It keeps the question on your task, where the lead
+reads it, and prints the same `lead:` line as in Finish. Then send that lead
+one message as a wake-up, `lane <id>: BLOCKED, no PR, see status`, and end.
+The lead answers with new instructions.
 
 ## If you took over from a stopped session
 

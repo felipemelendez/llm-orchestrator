@@ -43,9 +43,9 @@ request. The lead is whichever session starts using lanes, under any name:
 its first `orch-lane.sh add` or `start` records its session id and name in
 the ledger, and it starts and lands lanes with `scripts/orch-lane.sh`. A hook
 in the lane settings (`templates/lane-settings.json`) restarts a lane at its
-usage limit; the plugin's `StopFailure` hook in `hooks/hooks.json` restarts a
-lead that stalls (`templates/lead-settings.json` is for the background
-replacement only). The lead's page is `skills/lanes/SKILL.md`; the lane's
+usage limit; the plugin's `StopFailure` hook in `hooks/hooks.json` starts a
+background lead on another account when the lead meets its usage limit, and
+a lane handing in starts one when no lead is running. The lead's page is `skills/lanes/SKILL.md`; the lane's
 is `skills/lanes/references/lane.md`; the design is `docs/specs/lanes.md`.
 
 <!-- ORCH:LAWS:START -->

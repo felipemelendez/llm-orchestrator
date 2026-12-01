@@ -16,20 +16,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   A record of a lead that is no longer running never refuses anyone: the next
   session to use lanes is recorded in its place. Only a lead that is still
   running keeps another session out. `takeover` from a lane is refused.
-- **Lanes: the session you sit in is never taken away.** On an API error
-  other than a usage limit, an interactive lead is not stopped, resumed or
-  replaced: you get one notification, and it carries on when a lane reports or
-  when you type anything in it. Only a background replacement lead is resumed
-  once, then replaced. Usage limits are handled as before.
+- **Lanes: lead recovery is two paths.** A lane that hands in or asks and
+  finds no lead running starts a background one; a lead at its usage limit is
+  replaced by a background lead on the next account when the account script
+  offers one. Any other API error only sends one notification: the lead,
+  interactive or background, is never stopped or resumed, and carries on when
+  a lane reports or when you type anything in it. Removed: resume-once,
+  replacement after a second failure, the three-per-hour bound,
+  `orch-lane.sh lead-off` and `templates/lead-settings.json`.
 - **Lanes: the stalled-lead hook ships in the plugin.** `hooks/hooks.json`
-  has a `StopFailure` entry that runs `orch-lane.sh lead-stalled --plugin`. In
-  a lane, outside Git, in a project with no lanes ledger, with no open task,
-  or in any session but the recorded lead, it exits 0 with no output and
-  calls neither `claude` nor `gh`. `templates/lead-settings.json` remains for
-  the background replacement lead only; the plugin hook skips that session
-  (`ORCH_LEAD`), so one failure is never handled twice.
-- **Lanes are chosen without being asked.** The lanes skill description and
-  the routing table in `using-orchestrator` say when: a question or one change
+  has a `StopFailure` entry that runs `orch-lane.sh lead-stalled`. In a lane,
+  outside Git, in a project with no lanes ledger, with no open task, or in any
+  session but the recorded lead, it exits 0 with no output and calls neither
+  `claude` nor `gh`.
+- **Lanes: every session the script starts loads the plugin by its folder**
+  (`--plugin-dir`), so a lane or lead on an account without the plugin
+  installed still has its skills and hooks.
+- **Lanes: `orch-lane.sh ask <id> "<question>"`.** A lane blocked before its
+  first commit writes its question on its task; `status` shows it as `asks:`,
+  so the question does not depend on a message arriving. `fix` clears it.
+- **Lanes are chosen without being asked.** The lanes skill description, one
+  line in the always-injected core and the routing table in
+  `using-orchestrator` say when: a question or one change
   is done in the session; 3+ independent small tasks inside one branch and
   pull request go to `dispatching-parallel-agents`; separate tickets that each
   land as their own pull request run as lanes.

@@ -133,7 +133,8 @@ while IFS= read -r dir; do
     # 2026-11-30: +196 (1560 to 1756): the "Proceed by default" rule in the eager core — when to stop, how to ask, how to wait.
     # 2026-11-30: +40 (1756 to 1796): the routing row for `lanes` and its neighbours, so the choice between
     # answering here, parallel agents in one branch, and lanes is made without being asked.
-    using-orchestrator)            limit=1796  ;;
+    # 2026-11-30: +19 (1796 to 1815): one line on lanes in the eager core, so the choice is made in every session.
+    using-orchestrator)            limit=1815  ;;
     # 2026-10-16: +6 (1389 to 1395): a question for the user is a needs-person PR comment, not a pause.
     dispatching-parallel-agents)   limit=1395  ;;
     test-driven-development)       limit=1247  ;;
@@ -195,7 +196,8 @@ while IFS= read -r dir; do
     # 2026-11-30: +61 (781 to 842): no start line; the lead is whoever starts using lanes, when a
     # fresh session takes over, and the bypass-mode note (Felipe: "I just want to be able to start Claude").
     # 2026-11-30: +21 (842 to 863): an interactive lead is never stopped on an API error (Felipe).
-    lanes)                         limit=863   ;;
+    # 2026-11-30: -10 (863 to 853): lead recovery reduced to two paths; `lead-off` and resume removed.
+    lanes)                         limit=853   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then

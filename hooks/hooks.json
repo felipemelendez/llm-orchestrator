@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/orch-lane.sh lead-stalled --plugin",
+            "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/orch-lane.sh lead-stalled",
             "timeout": 10
           }
         ]

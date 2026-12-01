@@ -9,11 +9,11 @@
 #   orch-lane.sh done <id> [--dropped]
 #   orch-lane.sh takeover [<session-id>]      record this session, and its name, as the lead
 #   orch-lane.sh at-limit <id>                run by a lane's own StopFailure hook
-#   orch-lane.sh lead-stalled [--plugin]      run by a StopFailure hook (the plugin's, in every
-#                                             session): acts only for the recorded lead
-#   orch-lane.sh lead-stalled --from-lane <id>   run by a lane handing in: restart the lead if
-#                                             it is gone, and print the lead's name
-#   orch-lane.sh lead-off                     the owner stopped the lead on purpose: no restart
+#   orch-lane.sh ask <id> "<question>"        a lane's question: kept on its task, shown by status
+#   orch-lane.sh lead-stalled                 run by the plugin's StopFailure hook in every
+#                                             session: acts only for the recorded lead
+#   orch-lane.sh lead-stalled --from-lane <id>   run by a lane handing in: start a lead if
+#                                             none is running, and print the lead's name
 #
 # A project may add lane settings in .llm-orchestrator/lane-settings.json
 # (merged over templates/lane-settings.json) and name an account script in
@@ -34,12 +34,10 @@ set -uo pipefail
 # The plugin's StopFailure hook runs `lead-stalled` in every session of every
 # project. It must cost a ledger read and say nothing unless that session is
 # the recorded lead: no lane, no session outside Git, no project without a
-# ledger. A replacement lead (ORCH_LEAD) has the same hook in its own settings
-# file, so the plugin's copy leaves that session to it.
+# ledger.
 HOOK=0
 if [[ "${1:-}" == "lead-stalled" ]]; then case "${2:-}" in --from-lane|--detached) ;; *) HOOK=1 ;; esac; fi
 [[ ${HOOK} -eq 0 || -z "${ORCH_LANE:-}" ]] || exit 0
-[[ ${HOOK} -eq 0 || "${2:-}" != "--plugin" || -z "${ORCH_LEAD:-}" ]] || exit 0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -202,10 +200,10 @@ base_branch() {
 # write_settings <id> <base> <env-lines>: the template, the project's own
 # .llm-orchestrator/lane-settings.json merged over it (objects merge, lists
 # append, anything else replaces), then the lane's placeholders and env.
-# With id `lead` it writes the lead's settings from templates/lead-settings.json.
+# With id `lead` there is no template: auto mode, inbound accept and the env.
 write_settings() {
   local id="$1" base="$2" out="${LANES}/$1.settings.json"
-  ORCH_LANE_ENV_LINES="$3" python3 - "${PLUGIN_ROOT}/templates/$( [[ "${id}" == "lead" ]] && printf lead || printf lane )-settings.json" "${id}" "${base}" \
+  ORCH_LANE_ENV_LINES="$3" python3 - "$( [[ "${id}" == "lead" ]] || printf '%s' "${PLUGIN_ROOT}/templates/lane-settings.json" )" "${id}" "${base}" \
     "${SCRIPT_DIR}/orch-lane.sh" "$( [[ "${id}" == "lead" ]] || printf '%s' "${REPO_ROOT}/.llm-orchestrator/lane-settings.json" )" "${out}.tmp.$$" <<'PY' || return 1
 import json, os, shlex, sys
 src, lane, base, script, extra, out = sys.argv[1:7]
@@ -220,7 +218,7 @@ def fill(x):
     if isinstance(x, str):
         return x.replace("<base>", base).replace("<lane-script>", shlex.quote(script)).replace("<lane>", lane)
     return x
-s = json.load(open(src))
+s = json.load(open(src)) if src else {"permissions": {"defaultMode": "auto"}, "crossSessionInbound": "accept"}
 if os.path.isfile(extra):
     try:
         p = json.load(open(extra))
@@ -295,7 +293,9 @@ launch() {
   # Record the folder in use even when the script named none: a later lead may be on another account.
   [[ -n "${LAUNCH_CFG}" ]] || LAUNCH_CFG="${CLAUDE_CONFIG_DIR:-default}"
   settings="$(write_settings "${id}" "${base}" "$(printf '%s\n' "${envargs[@]}")")" && [[ -s "${settings}" ]] || return 1
-  set -- --bg --name "${name}" --settings "${settings}"
+  # The plugin by its folder: an account folder may not have it installed, and
+  # the session needs its skills and (the lead) its StopFailure hook.
+  set -- --bg --name "${name}" --settings "${settings}" --plugin-dir "${PLUGIN_ROOT}"
   [[ -n "${model}" ]] && set -- "$@" --model "${model}"
   LAUNCH_OUT="$(cd "${wt}" && env "${envargs[@]}" claude "$@" "${prompt}" 2>&1)"; rc=$?
   LAUNCH_SHORT="$(printf '%s\n' "${LAUNCH_OUT}" | bg_id)"
@@ -525,11 +525,6 @@ say_lead() {
   else printf 'lead: session %s has no recorded name; find its name in: claude agents --json --all\n' "${s}"; fi
 }
 
-cmd_lead_off() {
-  : > "${LANES}/lead-off" || die "cannot write ${LANES}/lead-off"
-  printf 'the lead will not be restarted until a session runs: orch-lane.sh takeover\n'
-}
-
 # lead_alive <session> <config-dir>: is that session's process still there?
 # A listing that cannot be read counts as alive: never restart on a guess.
 lead_alive() {
@@ -548,15 +543,9 @@ sys.exit(1)' "$1"
 # new_lead <old-session> <old-config-dir> <env-lines> <tried> <why>: start a
 # background lead and record it, on the old lead's account unless the lines
 # name another. One caller at a time: the mkdir is the claim, and a second
-# caller waits for the first one's lead. At most three in an hour: past that
-# the owner is told once, and nothing more starts until a takeover.
+# caller waits for the first one's lead.
 new_lead() {
   local old="$1" oldcfg="$2" envl="$3" tried="$4" why="$5" claim="${LANES}/lead-restart.claim" n=0 sid prompt oldshort where="claude agents"
-  local start="open claude in ${REPO_ROOT} and tell it to carry on the lanes."
-  if [[ "$(awk -v t="$(( $(date +%s) - 3600 ))" '$1 > t' "${LANES}/lead-restarts" 2>/dev/null | wc -l)" -ge 3 ]]; then
-    [[ -e "${LANES}/lead-failing" ]] || notify "The lead of $(basename "${REPO_ROOT}") keeps failing: it ${why}. When it is fixed, ${start}"
-    : > "${LANES}/lead-failing"; return 0
-  fi
   [[ -z "$(find "${claim}" -maxdepth 0 -mmin +10 2>/dev/null)" ]] || rmdir "${claim}" 2>/dev/null
   if ! mkdir "${claim}" 2>/dev/null; then
     while [[ "$(get "${LANES}/lead" session)" == "${old}" && ${n} -lt 120 ]]; do sleep 0.5; n=$((n + 1)); done
@@ -569,13 +558,12 @@ new_lead() {
   launch lead "${REPO_ROOT}" "" "" "${envl}" "${prompt}" "${oldshort}" || LAUNCH_SHORT=""
   if [[ -z "${LAUNCH_SHORT}" ]]; then
     rmdir "${claim}" 2>/dev/null
-    notify "The lead of $(basename "${REPO_ROOT}") ${why} and could not be restarted. To carry on, ${start}"
+    notify "The lead of $(basename "${REPO_ROOT}") ${why} and could not be restarted. To carry on, open claude in ${REPO_ROOT} and tell it to carry on the lanes."
     die "a new lead could not be started; claude said: ${LAUNCH_OUT:-nothing (the lead settings could not be written)}"
   fi
   sid="$(json_field "$(in_cfg "${LAUNCH_CFG}" agents_json 2>/dev/null)" id "${LAUNCH_SHORT}" sessionId 2>/dev/null)"
   case ",${tried}," in *",${LAUNCH_CFG},"*) ;; *) tried="${tried}${tried:+,}${LAUNCH_CFG}" ;; esac
   record_lead "${sid:-${LAUNCH_SHORT}}" "${LAUNCH_CFG}" "${tried}" lead
-  date +%s >> "${LANES}/lead-restarts"
   # The earlier lead must not act beside the new one; it is refused in any case.
   [[ -z "${oldshort}" ]] || claude stop "${oldshort}" >/dev/null 2>&1 || true
   rmdir "${claim}" 2>/dev/null
@@ -584,59 +572,53 @@ new_lead() {
   say_lead
 }
 
-# lead-stalled: from a StopFailure hook (its JSON on standard input), or
-# `--from-lane <id>` from a lane about to hand in, which is also told the
-# lead's name. No lead recorded, or `lead-off`, and nothing is restarted.
+# hand_to_lead <lane>: a lane is about to tell the lead something. With no
+# lead running, one is started; either way the lead's name is printed.
+hand_to_lead() {
+  local old cfg; old="$(get "${LANES}/lead" session)"; cfg="$(get "${LANES}/lead" config_dir)"
+  [[ -n "${old}" ]] || return 0
+  if lead_alive "${old}" "${cfg}"; then say_lead; return 0; fi
+  new_lead "${old}" "${cfg}" "" "$(get "${LANES}/lead" tried)" "was no longer running when lane $1 reported"
+}
+
+# ask <id> "<question>": a lane's question for the lead, kept on its task so
+# `status` shows it whether or not the lane's message arrives.
+cmd_ask() {
+  local id="${1:-}" q="${2:-}" f
+  [[ -n "${id}" && -n "${q}" ]] || die 'usage: orch-lane.sh ask <id> "<question>"' 2
+  valid_id "${id}"; f="$(task_file "${id}")"
+  [[ -f "${f}" ]] || die "no open task ${id}"
+  set_fields "${f}" note "${q}"
+  hand_to_lead "${id}"
+}
+
+# lead-stalled: `--from-lane <id>` from a lane about to hand in, or from the
+# plugin's StopFailure hook (its JSON on standard input). The hook starts a
+# new lead only at a usage limit with an untried account on offer; any other
+# failure is a notification, and the session is left as it is.
 cmd_lead_stalled() {
-  local old cfg tried hook="" sid err lane="" new stamp="${LANES}/lead-resumed" out short
-  old="$(get "${LANES}/lead" session)"; cfg="$(get "${LANES}/lead" config_dir)"; tried="$(get "${LANES}/lead" tried)"
+  local old tried hook="" sid err new what
+  old="$(get "${LANES}/lead" session)"; tried="$(get "${LANES}/lead" tried)"
   [[ -n "${old}" ]] || exit 0
   case "${1:-}" in
     --from-lane)
-      lane="${2:-}"; [[ -n "${lane}" ]] || die 'usage: orch-lane.sh lead-stalled --from-lane <id>' 2
-      if [[ -e "${LANES}/lead-off" ]] || lead_alive "${old}" "${cfg}"; then say_lead; exit 0; fi
-      new_lead "${old}" "${cfg}" "" "${tried}" "was no longer running when lane ${lane} handed in"
-      exit 0 ;;
+      [[ -n "${2:-}" ]] || die 'usage: orch-lane.sh lead-stalled --from-lane <id>' 2
+      hand_to_lead "$2"; exit 0 ;;
     --detached) sid="${2:-}"; err="${3:-}" ;;
-    *) [[ ! -e "${LANES}/lead-off" ]] || exit 0
-       [[ -t 0 ]] || hook="$(cat)"
+    *) [[ -t 0 ]] || hook="$(cat)"
        sid="$(hook_field "${hook}" session_id)"
        case "${sid}" in "${old}"*) ;; *) exit 0 ;; esac   # any session but the recorded lead: nothing
        ls "${LANES}"/*.task >/dev/null 2>&1 || exit 0      # no open task: no lanes to carry on
        detach lead-stalled --detached "${sid}" "$(hook_field "${hook}" error)"; exit 0 ;;
   esac
-  [[ ! -e "${LANES}/lead-off" ]] || exit 0
-  case "${sid}" in "${old}"*) ;; *) exit 0 ;; esac   # only the recorded lead's own failure counts
-  if [[ "${err}" == "rate_limit" ]]; then
-    new="$(pick_account lead "${tried}")"
-    if [[ -z "${new}" ]]; then
-      notify "The lead of $(basename "${REPO_ROOT}") met its usage limit and could not be restarted: no other account is available."
-      exit 0
-    fi
-    new_lead "${old}" "${cfg}" "${new}" "${tried}" "met its usage limit" >/dev/null
-    exit 0
+  what="The lead of $(basename "${REPO_ROOT}")"
+  if [[ "${err}" != "rate_limit" ]]; then
+    notify "${what} stopped on an API error (${err:-unknown}). It carries on when a lane reports or when you type anything in it."
+  elif new="$(pick_account lead "${tried}")" && [[ -n "${new}" ]]; then
+    new_lead "${old}" "$(get "${LANES}/lead" config_dir)" "${new}" "${tried}" "met its usage limit" >/dev/null
+  else
+    notify "${what} met its usage limit and was not restarted: no other account is available. It carries on when the limit resets."
   fi
-  # Any other failure. The session the owner sits in is never stopped or moved
-  # to the background: only a lead listed as a background session is resumed.
-  if [[ "$(lane_field "$(in_cfg "${cfg}" agents_json 2>/dev/null || printf '[]')" "${old}" kind)" != "background" ]]; then
-    notify "The lead of $(basename "${REPO_ROOT}") stopped on an API error (${err:-unknown}). It carries on when a lane reports or when you type anything in it."
-    exit 0
-  fi
-  # A background lead: carry on in the same session once; a second failure within ten minutes gets a new lead.
-  if [[ "$(get "${stamp}" session)" == "${old}" && $(( $(date +%s) - $(get "${stamp}" at) )) -lt 600 ]]; then
-    new_lead "${old}" "${cfg}" "" "${tried}" "failed twice (${err:-an API error})" >/dev/null
-    exit 0
-  fi
-  printf 'session: %s\nat: %s\n' "${old}" "$(date +%s)" > "${stamp}"
-  # As in fix: stop the process first, then resume with no other flags, or Claude starts a copy.
-  in_cfg "${cfg}" claude stop "$(lane_field "$(in_cfg "${cfg}" agents_json 2>/dev/null || printf '[]')" "${old}" id)" >/dev/null 2>&1 || true
-  out="$(in_cfg "${cfg}" claude --resume "${old}" --bg "Your last turn ended on an error (${err:-an API error}). Run ${SCRIPT_DIR}/orch-lane.sh status and carry on landing and starting lanes." 2>&1)"
-  short="$(printf '%s\n' "${out}" | bg_id)"
-  case "${old}" in
-    "${short:-none}"*) notify "The lead of $(basename "${REPO_ROOT}") stopped on an error (${err:-an API error}) and was resumed in the background. Open it: claude agents, then attach." ;;
-    *) [[ -z "${short}" ]] || in_cfg "${cfg}" claude stop "${short}" >/dev/null 2>&1 || true
-       new_lead "${old}" "${cfg}" "" "${tried}" "stopped on an error (${err:-an API error}) and could not be resumed" >/dev/null ;;
-  esac
 }
 
 # takeover [<session-id>]: record which session is the lead, with the name
@@ -651,13 +633,11 @@ cmd_takeover() {
   case "${old:+${sid}}" in
     "") ;;
     "${old}"*)   # a restarted lead's own takeover: its account and history stand
-      rm -f "${LANES}/lead-off"
       name="$(session_name "${sid}")"; [[ -z "${name}" ]] || set_fields "${LANES}/lead" name "${name}"
       printf 'lead is still session %s\n' "${old}"; return 0 ;;
   esac
   name="$(session_name "${sid}")"
   record_lead "${sid}" "${CLAUDE_CONFIG_DIR:-default}" "${CLAUDE_CONFIG_DIR:-default}" "${name}"
-  rm -f "${LANES}/lead-off" "${LANES}/lead-resumed" "${LANES}/lead-restarts" "${LANES}/lead-failing"
   printf 'lead is now session %s (name: %s)\n' "${sid}" "${name:-not listed by claude agents}"
   [[ -z "${old}" || "${old}" == "${sid}" ]] || printf 'the earlier lead %s is retired: it does nothing with lane messages\n' "${old}"
 }
@@ -696,6 +676,7 @@ cmd_status() {
             *) pr="PR #$1 $2" ;;
           esac
         fi
+        [[ -z "$(get "${f}" note)" ]] || printf '%s  asks: %s\n' "${id}" "$(get "${f}" note)"
         if [[ "${st}" == "at-limit" ]]; then
           printf '%s  at-limit  %s  lane-%s met its usage limit at %s; %s; restart it with: orch-lane.sh restart %s\n' "${id}" "$(get "${f}" title)" "${id}" "$(get "${f}" limit_at)" "${pr}" "${id}"
         else
@@ -753,7 +734,7 @@ cmd_fix() {
        fi
        die "lane-${id} did not resume in place, and copy ${short} is still running; stop it with: claude stop ${short}" ;;
   esac
-  set_fields "${f}" status running
+  set_fields "${f}" status running note ""
   printf 'resumed lane-%s (session %s)\n' "${id}" "${sid}"
 }
 
@@ -790,10 +771,9 @@ cmd_done() {
 }
 
 case "${1:-}" in
-  add|start|status|fix|restart|done|takeover) c="$1"; shift; "cmd_${c}" "$@" ;;
+  add|start|status|fix|restart|done|takeover|ask) c="$1"; shift; "cmd_${c}" "$@" ;;
   at-limit) shift; cmd_at_limit "$@" ;;
   auto-restart) shift; cmd_auto_restart "$@" ;;
   lead-stalled) shift; cmd_lead_stalled "$@" ;;
-  lead-off) cmd_lead_off ;;
   *) die 'usage: orch-lane.sh add|start|status|fix|restart|done|takeover (see the top of this script)' 2 ;;
 esac

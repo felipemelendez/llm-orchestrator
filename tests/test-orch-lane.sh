@@ -138,7 +138,8 @@ out="$(run start T1 --model haiku 2>&1)"; rc=$?
   && ok "lane is based on origin/main, not the lead's feature branch" || fail "lane base"
 call="$(cat "${TMP}/calls.log")"
 [[ "$call" == *"[--bg] [--name] [lane-T1]"* && "$call" == *"[--model] [haiku]"* && "$call" == *"[--settings] [${LANES}/T1.settings.json]"* ]] \
-  && ok "launched with --bg --name lane-T1 --settings <file> --model haiku" || fail "launch args" "$call"
+  && [[ "$call" == *"[--plugin-dir] [${ROOT}]"* ]] \
+  && ok "launched with --bg --name lane-T1 --settings <file> --plugin-dir <plugin> --model haiku" || fail "launch args" "$call"
 [[ "$call" == *"CWD=$(cd .worktrees/T1 && pwd -P)"* || "$call" == *"CWD=${REPO}/.worktrees/T1"* ]] \
   && ok "launched from inside the worktree" || fail "launch cwd" "$call"
 [[ "$call" == *"You are lane T1 of repo."* && "$call" == *"skills/lanes/references/lane.md"* && "$call" == *"session recorded in ${LANES}/lead. It can be replaced"* ]] \
@@ -423,11 +424,7 @@ run lead-stalled --from-lane L1 >/dev/null 2>&1
 echo 'Starting background service…' > "${TMP}/agents.json"
 run lead-stalled --from-lane L1 >/dev/null 2>&1
 ! grep -q '\[--bg\]' "${TMP}/calls.log" && ok "a listing that is not JSON counts as alive: nothing is started" || fail "lead listing unreadable" "$(cat "${TMP}/calls.log")"
-echo '[]' > "${TMP}/agents.json"; run lead-off >/dev/null
-run lead-stalled --from-lane L1 >/dev/null 2>&1
-! grep -q '\[--bg\]' "${TMP}/calls.log" && ok "lead-off: a lead the owner stopped on purpose is not restarted" || fail "lead-off" "$(cat "${TMP}/calls.log")"
-CLAUDE_CODE_SESSION_ID=11111111-aaaa run takeover >/dev/null
-[[ ! -e "${LANES}/lead-off" ]] && ok "takeover clears lead-off" || fail "takeover clears"
+echo '[]' > "${TMP}/agents.json"
 mkdir "${LANES}/lead-restart.claim"
 ( sleep 1; printf 'session: 99999999-zzzz\nname: lead-b\nsince: x\nconfig_dir: default\ntried: default\n' > "${LANES}/lead" ) &
 out="$(run lead-stalled --from-lane L1 2>&1)"; wait
@@ -444,21 +441,21 @@ L2SID="22222222-7de3-4c00-8de8-37be4133bd33"
 call="$(grep '^CALL \[--bg\]' "${TMP}/calls.log")"
 [[ "$call" == *"[--bg] [--name] [lead] [--settings] [${LANES}/lead.settings.json]"*"lanes skill"*"orch-lane.sh takeover"*"orch-lane.sh status"*"/repo CFG="* ]] \
   && ok "the new lead is a background session named lead, with the lead settings, told to take over and carry on" || fail "new lead call" "$call"
+[[ "$call" == *"[--plugin-dir] [${ROOT}]"* ]] && ok "the new lead loads the plugin by its folder, so its hook and skills exist on any account" || fail "lead plugin-dir" "$call"
 python3 -c '
-import json,sys; s=json.load(open(sys.argv[1])); h=s["hooks"]["StopFailure"][0]
-assert "matcher" not in h and h["hooks"][0]["command"].endswith("orch-lane.sh lead-stalled")
-assert s["crossSessionInbound"]=="accept" and s["permissions"]["defaultMode"]=="auto" and "autoContinueAtUsageLimit" not in s
-assert s["env"]["ORCH_HOME"]==sys.argv[2] and s["env"]["ORCH_LEAD"]=="1" and "ORCH_LANE" not in s["env"]
-' "${LANES}/lead.settings.json" "${ORCH_HOME}" 2>/dev/null \
-  && ok "its settings: StopFailure hook for any failure, inbound accept, auto mode, auto-continue left on, the ledger and ORCH_LEAD in env" || fail "lead settings" "$(cat "${LANES}/lead.settings.json")"
-grep -q '^The lead of repo was no longer running when lane L1 handed in and was restarted in the background. Open it: claude agents, then attach' "${TMP}/notify.log" \
+import json,sys; s=json.load(open(sys.argv[1]))
+assert "hooks" not in s and s["crossSessionInbound"]=="accept" and s["permissions"]["defaultMode"]=="auto" and "autoContinueAtUsageLimit" not in s
+assert s["env"]["ORCH_HOME"]==sys.argv[2] and "ORCH_LANE" not in s["env"]
+' "${LANES}/lead.settings.json" "${ORCH_HOME}" 2>/dev/null && [[ ! -e "${ROOT}/templates/lead-settings.json" ]] \
+  && ok "its settings: inbound accept, auto mode, auto-continue left on, the ledger in env, and no hook or template of its own" || fail "lead settings" "$(cat "${LANES}/lead.settings.json")"
+grep -q '^The lead of repo was no longer running when lane L1 reported and was restarted in the background. Open it: claude agents, then attach' "${TMP}/notify.log" \
   && ok "the owner is told the lead was restarted and how to open it" || fail "lead notice" "$(cat "${TMP}/notify.log")"
 : > "${TMP}/calls.log"
 printf '{"session_id":"11111111-aaaa","error":"rate_limit"}' | ORCH_LANE_ENV="${TMP}/acct.sh" run lead-stalled; sleep 1
 ! grep -q '\[--bg\]\|--resume' "${TMP}/calls.log" && ok "a failure in a session that is not the recorded lead restarts nothing" || fail "retired lead hook" "$(cat "${TMP}/calls.log")"
 : > "${TMP}/notify.log"
 printf '{"session_id":"%s","error":"rate_limit"}' "${L2SID}" | run lead-stalled
-wait_for 'grep -q "^The lead of repo met its usage limit and could not be restarted: no other account" "${TMP}/notify.log"' && grep -qx "session: ${L2SID}" "${LANES}/lead" \
+wait_for 'grep -q "^The lead of repo met its usage limit and was not restarted: no other account is available. It carries on when the limit resets." "${TMP}/notify.log"' && grep -qx "session: ${L2SID}" "${LANES}/lead" \
   && ok "lead at its limit with no other account: not restarted, and the owner is told" || fail "lead limit no account" "$(cat "${TMP}/notify.log")"
 echo 33333333 > "${TMP}/next-id"; : > "${TMP}/calls.log"
 printf '{"session_id":"%s","error":"rate_limit"}' "${L2SID}" | ORCH_LANE_ENV="${TMP}/acct.sh" run lead-stalled
@@ -475,24 +472,13 @@ grep -qx "config_dir: ${TMP}/acct2" "${LANES}/lead" && grep -qx "tried: default,
   && ok "the restarted lead's own takeover keeps its recorded account and the accounts tried" || fail "takeover keeps record" "$(cat "${LANES}/lead")"
 : > "${TMP}/calls.log"; : > "${TMP}/notify.log"
 printf '{"session_id":"%s","error":"server_error"}' "${L3SID}" | run lead-stalled
-wait_for 'grep -q "stopped on an error (server_error) and was resumed" "${TMP}/notify.log"' \
-  && grep -q "^CALL \[--resume\] \[${L3SID}\] \[--bg\] .*CFG=${TMP}/acct2\$" "${TMP}/calls.log" && grep -qx "session: ${L3SID}" "${LANES}/lead" \
-  && ok "any other failure: the same lead session is resumed once, with no other flags" || fail "lead resume" "$(cat "${TMP}/calls.log" "${TMP}/notify.log")"
-echo 44444444 > "${TMP}/next-id"
-printf '{"session_id":"%s","error":"server_error"}' "${L3SID}" | run lead-stalled
-wait_for 'grep -qx "session: 44444444-7de3-4c00-8de8-37be4133bd33" "${LANES}/lead"' && wait_for 'grep -q "failed twice (server_error) and was restarted" "${TMP}/notify.log"' \
-  && ok "a second failure within ten minutes starts a new lead" || fail "lead second failure" "$(cat "${LANES}/lead" "${TMP}/notify.log")"
-L4SID="44444444-7de3-4c00-8de8-37be4133bd33"; : > "${TMP}/notify.log"
-printf '{"session_id":"%s","error":"server_error"}' "${L4SID}" | run lead-stalled
-wait_for 'grep -q "was resumed" "${TMP}/notify.log"'; : > "${TMP}/calls.log"
-printf '{"session_id":"%s","error":"server_error"}' "${L4SID}" | run lead-stalled
-wait_for 'grep -q "^The lead of repo keeps failing: it failed twice (server_error). When it is fixed, open claude in .*/repo and tell it to carry on the lanes" "${TMP}/notify.log"' \
-  && ! grep -q '\[--bg\]' "${TMP}/calls.log" && grep -qx "session: ${L4SID}" "${LANES}/lead" \
-  && ok "after three new leads in an hour no more are started, and the owner is told" || fail "lead bound" "$(cat "${TMP}/notify.log" "${TMP}/calls.log")"
-echo '[]' > "${TMP}/agents.json"; run lead-stalled --from-lane L1 >/dev/null 2>&1
-[[ "$(grep -c 'keeps failing' "${TMP}/notify.log")" == "1" ]] && ok "that notification is sent once" || fail "lead bound once" "$(cat "${TMP}/notify.log")"
-CLAUDE_CODE_SESSION_ID=66666666-human run takeover >/dev/null
-[[ ! -e "${LANES}/lead-restarts" && ! -e "${LANES}/lead-failing" ]] && ok "a takeover by another session lifts the bound" || fail "takeover lifts bound"
+wait_for 'grep -qx "The lead of repo stopped on an API error (server_error). It carries on when a lane reports or when you type anything in it." "${TMP}/notify.log"' \
+  && sleep 1 && ! grep -q '\[--resume\]\|\[--bg\]\|\[stop\]' "${TMP}/calls.log" && grep -qx "session: ${L3SID}" "${LANES}/lead" \
+  && ok "a background lead on any other API error: the owner is told, and nothing is stopped, resumed or started" || fail "lead other error" "$(cat "${TMP}/calls.log" "${TMP}/notify.log")"
+printf '{"session_id":"%s","error":"server_error"}' "${L3SID}" | run lead-stalled; sleep 1
+! grep -q '\[--resume\]\|\[--bg\]' "${TMP}/calls.log" && [[ ! -e "${LANES}/lead-resumed" && ! -e "${LANES}/lead-restarts" ]] \
+  && ok "a second failure is the same: no resume, no replacement, no counters" || fail "lead second failure" "$(cat "${TMP}/calls.log")"
+run lead-off >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "lead-off is gone" || fail "lead-off gone"
 echo 55555555 > "${TMP}/next-id"; touch "${TMP}/bg-silent-old"; echo '[]' > "${TMP}/agents.json"
 run lead-stalled --from-lane L1 >/dev/null 2>&1
 rm -f "${TMP}/bg-silent-old"
@@ -545,9 +531,19 @@ echo "[${PLAIN}]" | sed 's/repo-f9/renamed/' > "${TMP}/agents.json"
 [[ "$(run lead-stalled --from-lane P1 2>&1)" == "lead: renamed (session ${PSID})" ]] && ok "a renamed lead: hand-in gets the name it has now" || fail "hand-in live name"
 CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
 grep -qx 'name: renamed' "${LANES}/lead" && ok "the lead's own takeover refreshes its recorded name" || fail "takeover refresh" "$(cat "${LANES}/lead")"
-echo '[]' > "${TMP}/agents.json"; touch "${LANES}/lead-off"
-[[ "$(run lead-stalled --from-lane P1 2>&1)" == "lead: renamed (session ${PSID})" ]] && ok "a lead that is not listed: the recorded name is used" || fail "hand-in fallback name"
-rm -f "${LANES}/lead-off"
+echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
+out="$(run ask P1 "Which colour: red or blue? I recommend red." 2>&1)"
+[[ "$out" == "lead: repo-f9 (session ${PSID})" ]] && grep -qx 'note: Which colour: red or blue? I recommend red.' "${LANES}/P1.task" \
+  && ok "ask writes the lane's question on its task and prints the lead to wake" || fail "ask" "$out $(cat "${LANES}/P1.task")"
+[[ "$(CLAUDE_CODE_SESSION_ID="${PSID}" run status 2>&1)" == *"P1  asks: Which colour: red or blue? I recommend red."* ]] && ok "status shows the question, with no message needed" || fail "ask in status"
+echo '[]' > "${TMP}/agents.json"; echo bbbb0009 > "${TMP}/next-id"; : > "${TMP}/calls.log"
+out="$(ORCH_LANE=P1 run ask P1 "Again?" 2>&1)"
+[[ "$out" == "lead: lead (session bbbb0009-"* ]] && grep -q '^CALL \[--bg\] \[--name\] \[lead\]' "${TMP}/calls.log" && ok "a lane asking with no lead running starts one" || fail "ask starts lead" "$out"
+echo '[{"id":"d0d0d0d0","sessionId":"'"$(sed -n 's/^session: //p' "${LANES}/P1.task")"'","name":"lane-P1","state":"done"}]' > "${TMP}/agents.json"
+CLAUDE_CODE_SESSION_ID="$(sed -n 's/^session: //p' "${LANES}/lead")" run fix P1 "red" >/dev/null 2>&1
+grep -qx 'note: ' "${LANES}/P1.task" && ok "fix clears the question" || fail "fix clears note" "$(cat "${LANES}/P1.task")"
+echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
+echo '[]' > "${TMP}/agents.json"
 out="$(CLAUDE_CODE_SESSION_ID=fresh-0001 run add P3 "Later" 2>&1)"
 grep -qx 'session: fresh-0001' "${LANES}/lead" && [[ "$out" == *"added P3"* ]] && ok "the recorded lead is no longer running: a plain session that adds a task becomes the lead" || fail "stale lead add" "$out"
 echo "[${PLAIN}]" > "${TMP}/agents.json"
@@ -560,7 +556,7 @@ grep -q 'lead: <name> (session <id>)' "${ROOT}/skills/lanes/references/lane.md" 
 
 printf '\n%s== the plugin hook ==%s\n' "$DIM" "$RESET"
 PHOOK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["StopFailure"][0]["hooks"][0]["command"])' "${ROOT}/hooks/hooks.json")"
-[[ "${PHOOK}" == *'${CLAUDE_PLUGIN_ROOT}/scripts/orch-lane.sh lead-stalled --plugin' ]] && ok "hooks.json: StopFailure runs lead-stalled from the plugin root" || fail "plugin hook entry" "${PHOOK}"
+[[ "${PHOOK}" == *'${CLAUDE_PLUGIN_ROOT}/scripts/orch-lane.sh lead-stalled' ]] && ok "hooks.json: StopFailure runs lead-stalled from the plugin root" || fail "plugin hook entry" "${PHOOK}"
 phook() { CLAUDE_PLUGIN_ROOT="${ROOT}" bash -c "${PHOOK}"; }   # standard input: the hook's JSON
 : > "${TMP}/calls.log"
 out="$(printf '{"session_id":"some-other-session","error":"server_error"}' | phook 2>&1)"; rc=$?; sleep 1
@@ -572,8 +568,6 @@ out="$(cd "${TMP}/nogit" && printf '{"session_id":"%s","error":"server_error"}' 
 [[ $rc -eq 0 && -z "$out" ]] && ok "outside a git repository: exit 0, no output" || fail "hook no git" "rc=$rc $out"
 printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | ORCH_LANE=P1 phook; sleep 1
 [[ ! -s "${TMP}/calls.log" ]] && ok "in a lane (ORCH_LANE set) it does nothing, whatever the session id" || fail "hook in lane" "$(cat "${TMP}/calls.log")"
-printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | ORCH_LEAD=1 phook; sleep 1
-[[ ! -s "${TMP}/calls.log" ]] && ok "in a replacement lead (ORCH_LEAD set) it leaves the failure to that session's own settings hook" || fail "hook double fire" "$(cat "${TMP}/calls.log")"
 : > "${TMP}/notify.log"
 out="$(CLAUDE_CODE_SESSION_ID="${PSID}" ORCH_HOME="${TMP}/orch4" run takeover 2>&1)"; : > "${TMP}/calls.log"
 printf '{"session_id":"%s","error":"server_error"}' "${PSID}" | ORCH_HOME="${TMP}/orch4" phook; sleep 1
