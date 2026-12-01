@@ -98,8 +98,9 @@ Rules, each with what makes it true:
    lead in bypass mode would hold them. `add` and `start` are new work the owner gave this session, so they
    make the caller the lead even when a different recorded lead is still running, and print that the earlier
    one is retired: opening a new `claude` and giving it tickets just works. `fix`, `restart` and `done` refuse a
-   session that is not the recorded lead (that is what stops a retired lead woken by a lane message from
-   acting); such a session runs `takeover` when the owner asks it to carry on. `status` begins with the recorded
+   session that is not the recorded lead while that lead is running (that is what stops a retired lead woken by
+   a lane message from acting); when the recorded lead is no longer running (`lead_alive`), the caller is
+   recorded in its place and the command proceeds, so a next-day session can close yesterday's lanes. `status` begins with the recorded
    lead, and tells a session with a different id that it is not the lead and does nothing with lane messages;
    `start`, `fix`, `restart` and `done` refuse that session outright, and the lead runs `status` first on every
    lane message. The recorded id is matched as a prefix, so the short id works. The

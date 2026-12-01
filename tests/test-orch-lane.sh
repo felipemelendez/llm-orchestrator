@@ -549,11 +549,15 @@ grep -qx 'session: fresh-0001' "${LANES}/lead" && [[ "$out" == *"lead is now ses
 echo bbbb0003 > "${TMP}/next-id"
 out="$(CLAUDE_CODE_SESSION_ID=fresh-0002 run start P3 2>&1)"
 grep -qx 'session: fresh-0002' "${LANES}/lead" && grep -qx 'status: running' "${LANES}/P3.task" && ok "and one that starts a task is not refused either" || fail "second session start" "$out"
+echo '[{"sessionId":"fresh-0002","name":"repo-zz","kind":"interactive","pid":77}]' > "${TMP}/agents.json"
 err="$(CLAUDE_CODE_SESSION_ID=fresh-0001 run fix P3 x 2>&1)"; [[ $? -ne 0 && "$err" == *"not the recorded lead (fresh-0002)"* ]] && grep -qx 'session: fresh-0002' "${LANES}/lead" \
   && ok "the session it retired is refused by fix and does not take the lead back" || fail "retired fix" "$err"
 ( cd .worktrees/P3 && echo x > p3.txt && git add p3.txt && git commit -qm p3 )
 echo '[{"number":31,"state":"MERGED","isDraft":false}]' > "${TMP}/pr.json"
-out="$(CLAUDE_CODE_SESSION_ID=fresh-0002 run done P3 2>&1)"; echo '[]' > "${TMP}/pr.json"
+echo '[]' > "${TMP}/agents.json"
+out="$(CLAUDE_CODE_SESSION_ID=nextday-01 run done P3 2>&1)"; echo '[]' > "${TMP}/pr.json"
+[[ "$out" == *"lead is now session nextday-01"*"landed P3"* ]] && grep -qx 'session: nextday-01' "${LANES}/lead" \
+  && ok "done by a new session after the recorded lead has gone: it becomes the lead and the lane is closed" || fail "done after lead gone" "$out"
 [[ "$out" == *"landed P3"*"kept the local branch orch/lanes/P3"* ]] && git show-ref --verify --quiet refs/heads/orch/lanes/P3 \
   && ok "done keeps a branch git does not see as merged, and says so in one line" || fail "done keeps branch" "$out"
 echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null

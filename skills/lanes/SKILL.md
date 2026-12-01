@@ -49,7 +49,8 @@ optional and chooses instead.
    set up. `add` and `start` make you the lead, taking over from any earlier
    one, and say so. To carry on lanes without adding work, run
    `orch-lane.sh takeover` when the owner asked you to; `fix`, `restart` and
-   `done` refuse a session that is not the lead.
+   `done` refuse you only while another lead is still running; if it is gone
+   they make you the lead too.
    If `status` later says you are not the recorded lead, a newer lead took
    over: stop acting on lane messages, start and land nothing, and tell the
    owner once.
