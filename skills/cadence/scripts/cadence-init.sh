@@ -526,7 +526,7 @@ emit "$CFG_VERB" "$CFG_REL" "$CFG_SUFFIX"
 # ---------- 5. an old rule seal is named, never touched -----------------------
 # One file test. Removing the seal is the owner's, once, with the command named.
 if [ -f "$ROOT_DIR/$LOCK_REL" ]; then
-  echo "cadence: the old rule seal is still here ($LOCK_REL); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"$ROOT_DIR\""
+  echo "cadence: the old rule seal is still here ($LOCK_REL); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run-all.sh"
 fi
 
 if [ "$DRY" = "1" ]; then

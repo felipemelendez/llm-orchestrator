@@ -193,7 +193,7 @@ case "$(printf '%s' "$C" | sed -n 1p)" in
   *) fail "the cadence line is unchanged by a manifest" "line: $(printf '%s' "$C" | sed -n 1p)" ;;
 esac
 case "$(printf '%s' "$C" | sed -n 2p)" in
-  "cadence: the old rule seal is still here (docs/llm-orchestrator/LOCK.sha256); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"$PROJ\"") ok "line 2 names the seal and the owner's command" ;;
+  "cadence: the old rule seal is still here (docs/llm-orchestrator/LOCK.sha256); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run-all.sh") ok "line 2 names the seal and the owner's command" ;;
   *) fail "line 2 names the seal and the owner's command" "line: $(printf '%s' "$C" | sed -n 2p)" ;;
 esac
 case "$(printf '%s' "$C" | sed -n 3p)" in

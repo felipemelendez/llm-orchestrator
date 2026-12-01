@@ -202,7 +202,7 @@ for mode in --dry-run ""; do
   # shellcheck disable=SC2086
   RC=$(run "$O" $mode)
   [[ "$RC" == "0" ]] && [[ "$(grep -c 'the old rule seal is still here' "$OUT")" == "1" ]] \
-    && has "$OUT" "bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"$O\"" \
+    && has "$OUT" "bash ~/.local/state/llm-orchestrator/last-ruling/run-all.sh" \
     && ok "a sealed project gets the one line naming the owner's command${mode:+ ($mode)}" || fail "sealed line${mode}" "rc=$RC $(cat "$OUT")"
 done
 NOW_SHA=$( { cat "$O/docs/llm-orchestrator/LOCK.sha256" "$O/.githooks/commit-msg" "$O/.githooks/orch-cadence-check.sh" "$O/.claude/settings.json"; } | shasum -a 256 )

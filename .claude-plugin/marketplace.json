@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "llm-orchestrator",
-      "description": "Agent orchestration toolkit. 19 skills, 15 commands, 7 native subagents, file-based memory, native Claude Code hooks, and an opt-in review cadence with a lock over the rules that state it.",
+      "description": "Agent orchestration toolkit. 19 skills, 15 commands, 7 native subagents, file-based memory, native Claude Code hooks, and an opt-in review cadence whose rules change when you say so in the conversation.",
       "version": "0.22.0",
       "source": "./",
       "license": "MIT",

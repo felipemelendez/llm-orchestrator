@@ -175,7 +175,7 @@ if [[ -n "${CADENCE_STATE}" ]]; then
   # A project the owner has not yet unsealed: one file test, no hashing. The
   # marked block's rule about editing rule files does not apply there yet.
   if [[ -f "${CADENCE_PROJ}/docs/llm-orchestrator/LOCK.sha256" ]]; then
-    CADENCE_PREFIX="${CADENCE_PREFIX}cadence: the old rule seal is still here (docs/llm-orchestrator/LOCK.sha256); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"${CADENCE_PROJ}\"
+    CADENCE_PREFIX="${CADENCE_PREFIX}cadence: the old rule seal is still here (docs/llm-orchestrator/LOCK.sha256); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run-all.sh
 Until the owner has removed it, rule changes wait: do not edit LAWS.md, cadence.json or the marked block, whatever the block says.
 "
   fi

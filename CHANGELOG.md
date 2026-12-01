@@ -21,7 +21,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   `ORCH_STRICT_CADENCE_LOCK`); the lock part of the session-start line; the
   `Edit(...)` deny rules `cadence-init` wrote; the Codex file guard
   (`codex-cadence-adapter.sh`), which was the same edit block on Codex; the
-  `cadence-ruling.sh` command; the `lock_extra` config key.
+  `lock_extra` config key. The `cadence-ruling.sh` command is no longer
+  installed or referenced; its script is deleted in the next change.
 - **Kept:** `cadence.json` and `workflow: proportional`, reading `LAWS.md`
   first, the Simple/Standard/Full paths, the review rules, the marked block,
   and `cadence-init`. The session still opens with
