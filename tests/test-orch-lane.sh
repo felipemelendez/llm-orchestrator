@@ -564,7 +564,7 @@ out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 READY 2>&1)"
 sed -i.bak "s|^config_dir: .*|config_dir: ${TMP}/tribe|" "${LANES}/lead"; : > "${TMP}/notify.log"
 out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 READY 2>&1)"; rc=$?
 [[ $rc -eq 0 && "$out" == "lead: repo-f9 (session ${PSID})"$'\n'"relay: sent; the lead is woken, do not SendMessage" && ! -s "${TMP}/notify.log" ]] \
-  && grep -q "^CALL \[-p\] \[Send one message with the SendMessage tool to the session named repo-f9 with exactly this text: 'lane P1: PR #7, READY'\. Then reply .*\] \[--model\] \[haiku\] \[--permission-mode\] \[auto\] CWD=.* CFG=${TMP}/tribe\$" "${TMP}/calls.log" \
+  && grep -q "^CALL \[-p\] \[Send one message with the SendMessage tool to the session named repo-f9 with exactly this text: 'lane P1: PR #7, READY'\. Then reply .*\] \[--model\] \[haiku\] \[--permission-mode\] \[auto\] \[--no-session-persistence\] CWD=.* CFG=${TMP}/tribe\$" "${TMP}/calls.log" \
   && ok "lead on another account folder: the script relays the fixed text under the lead's folder, outside the lane, and says so" || fail "relay" "rc=$rc $out $(cat "${TMP}/calls.log")"
 touch "${TMP}/relay-fail"
 out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 BLOCKED 2>&1)"; rc=$?; rm -f "${TMP}/relay-fail"

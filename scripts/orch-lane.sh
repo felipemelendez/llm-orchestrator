@@ -594,12 +594,14 @@ new_lead() {
 # the lane not to. The text is the script's own: never the lane's free words.
 wake_lead() {
   local cfg n out=""; cfg="$(get "${LANES}/lead" config_dir)"; n="$(lead_name)"
-  [[ -n "${cfg}" && "${cfg}" != "$1" ]] || return 0
+  # `default` and ~/.claude are one folder.
+  local a="${cfg/#default/${HOME}/.claude}" b="${1/#default/${HOME}/.claude}"
+  [[ -n "${cfg}" && "${a%/}" != "${b%/}" ]] || return 0
   [[ -z "${n}" ]] || out="$(unset ORCH_LANE; in_cfg "${cfg}" python3 -c 'import os, signal, subprocess, sys
 p = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
 try: print(p.communicate(timeout=float(sys.argv[1]))[0].strip())
 except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL)' "${ORCH_LANE_WAKE_TIMEOUT:-60}" \
-    claude -p "Send one message with the SendMessage tool to the session named ${n} with exactly this text: '$3'. Then reply with the single word sent, or the exact error if the tool is missing or the send fails." --model haiku --permission-mode auto 2>/dev/null)"
+    claude -p "Send one message with the SendMessage tool to the session named ${n} with exactly this text: '$3'. Then reply with the single word sent, or the exact error if the tool is missing or the send fails." --model haiku --permission-mode auto --no-session-persistence 2>/dev/null)"
   if [[ "${out}" == "sent" ]]; then printf 'relay: sent; the lead is woken, do not SendMessage\n'; return 0; fi
   notify "Lane $2 ($(get "$(task_file "$2")" title)) $4; its lead is on another account and could not be woken. Open the lead and it will pick it up."
   printf 'relay: failed; the lead is on another account and the owner was notified instead, do not SendMessage\n'
