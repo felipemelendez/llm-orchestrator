@@ -264,6 +264,10 @@ old_install() {  # old_install <home> [<extra hooks json>]
   cp -R "$ROOT/skills/cadence" "$h/.agents/skills/cadence"
   mkdir -p "$h/.agents/skills/cadence/scripts/lib"
   cp "$ROOT/scripts/lib/orch-task-resources.py" "$h/.agents/skills/cadence/scripts/lib/"
+  # The seal files an older release copied; today's tree no longer has them, and
+  # the cleanup must still take them or the copy survives and is listed twice.
+  printf 'old\n' > "$h/.agents/skills/cadence/references/commit-msg"
+  printf 'old\n' > "$h/.agents/skills/cadence/scripts/orch-cadence-check.sh"
   printf 'written by llm-orchestrator install.sh --codex — safe to delete\n' > "$h/.agents/skills/cadence/.orch-installed"
   python3 - "$h/.codex/hooks.json" "$ROOT" "$extra" <<'PY'
 import json, shlex, sys
@@ -653,9 +657,7 @@ if CODEX_VERSION=$("$CODEX_BIN" --version 2>/dev/null) && [[ "$CODEX_VERSION" ==
     env HOME="$1" CODEX_HOME="$1/.codex" "$CODEX_BIN" plugin marketplace add "$ROOT" >/dev/null 2>&1 \
       && env HOME="$1" CODEX_HOME="$1/.codex" "$CODEX_BIN" plugin add llm-orchestrator@llm-orchestrator >/dev/null 2>&1
   }
-  WANT="hook preToolUse Bash plugin codex-cadence-adapter.sh
-hook preToolUse apply_patch plugin codex-cadence-adapter.sh
-hook stop None plugin codex-verify-gate.sh
+  WANT="hook stop None plugin codex-verify-gate.sh
 hook stop None plugin orch-task-cleanup.sh
 skill llm-orchestrator:cadence
 skill llm-orchestrator:requesting-code-review"

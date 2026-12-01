@@ -208,18 +208,16 @@ both_hooks "python3 missing, enabled project" "$ENABLED2" on "$NOPY"
 both_hooks "python3 missing, plain project" "$TMP/plain" off "$NOPY"
 
 printf '\n%s== every hook finds the same cadence ==%s\n' "$DIM" "$RESET"
-# One rule decides where the cadence lives (orch_cadence_find). Session start,
-# the per-turn hook and the cadence stop hook must all see
-# the cadence on, or all see it off, for the same CLAUDE_PROJECT_DIR.
+# One rule decides where the cadence lives (orch_cadence_find). Session start
+# and the per-turn hook must both see the cadence on, or both see it off, for
+# the same CLAUDE_PROJECT_DIR.
 every_hook() { # <label> <CLAUDE_PROJECT_DIR> <expect on|off>
   local label="$1" dir="$2" want="$3" got="" h rc out
   out=$(printf '{"prompt":"x"}' | ( cd "$dir" && CLAUDE_PROJECT_DIR="$dir" ORCH_HOME="$TMP/home" bash "${ROOT}/scripts/hooks/user-prompt-submit.sh" ))
   [[ -n "$out" ]] && got="${got} turn=on" || got="${got} turn=off"
   out=$(printf '{"source":"startup"}' | ( cd "$dir" && CLAUDE_PLUGIN_ROOT="$ROOT" CLAUDE_PROJECT_DIR="$dir" ORCH_HOME="$TMP/home" bash "${ROOT}/scripts/hooks/session-start.sh" ) | extract_ctx)
   case "$out" in *"$FORMAT_MARK"*) got="${got} start=on" ;; *) got="${got} start=off" ;; esac
-  out=$(printf '{"session_id":"s"}' | ( cd "$dir" && CLAUDE_PROJECT_DIR="$dir" ORCH_HOME="$TMP/home" bash "${ROOT}/scripts/hooks/orch-cadence-stop.sh" 2>/dev/null ))
-  [[ -n "$out" ]] && got="${got} stop=on" || got="${got} stop=off"
-  if [[ "$got" == " turn=${want} start=${want} stop=${want}" ]]; then
+  if [[ "$got" == " turn=${want} start=${want}" ]]; then
     ok "${label}: every hook sees the cadence ${want}"
   else
     fail "${label}: every hook agrees (${want})" "$got"

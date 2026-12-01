@@ -32,8 +32,8 @@ is no pull request yet.
 2. **A READY verdict is a landing event.** READY, READY-WITH-FIXES with its mild
    findings handled, or NOT-READY with every blocking finding recorded
    `refuted`, `settled`, `follow-up` or `dropped`: land it now, in this session, through
-   `finishing-a-branch` (option 1, or a local merge when the person picks
-   it). Landing means as far as you can take it: mark the pull request ready
+   `finishing-a-branch` (its short path when the pull request is open and
+   green, option 1 otherwise, or a local merge when the person picks it). Landing means as far as you can take it: mark the pull request ready
    (`gh pr ready <n>`, unless the person wants it kept a draft) and, when
    merging is authorized and it points at `<main>`, turn on auto-merge
    (`gh pr merge <n> --auto --merge`): GitHub merges it once its checks pass,
@@ -103,8 +103,10 @@ is no pull request yet.
    commits its owner dropped: comment on their pull request asking what
    changed, hold only the merge of that base, and keep working on anything
    else. At session start, for each of your pull requests that merged
-   since: pull `<main>`, run the full suite on it (red: fix it in a new pull
-   request, or label it `needs-person`), then run this rule's update. And for
+   since: pull `<main>`, delete the merged local branch, and see that CI on
+   `<main>` is green (a project with no CI: run the full suite on it; red: fix
+   it in a new pull request, or label it `needs-person`), then run this rule's
+   update. And for
    each pull request of yours whose base
    is landed by rule 4's test: make sure it points at `<main>`, fetch and merge
    `origin/<main>` in, run the checks, and finish it if its verdict still stands.
@@ -162,8 +164,9 @@ is no pull request yet.
    `references/realistic-findings.md`). A security, privacy or
    data-integrity finding is deferred only when the person says so
    (`"person_approved": true`); not reproducing it does not disprove it. A
-   reproduced finding showed the bug: it is fixed. Catastrophic and unranked
-   findings reach the person. Mild findings are fixed in the next fix wave
+   reproduced finding showed the bug: it is fixed. Catastrophic findings, and
+   security, privacy or data-integrity ones, reach the person; an unranked one
+   is handled as serious. Mild findings are fixed in the next fix wave
    or recorded with a reason. A `BLOCKED` with one specific question is a
    good outcome at any step; a READY or PASS that is not true is the worst.
 

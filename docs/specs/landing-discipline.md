@@ -2,7 +2,8 @@
 
 Date: 2026-10-13. Status: implemented; revised 2026-10-15 by the owner (the
 review loop ends on evidence, not on a count) and 2026-10-16 (the board is a
-report; see CHANGELOG 0.18.0).
+report; see CHANGELOG 0.18.0) and 2026-11-30 (a short landing path; see the
+section of that name).
 Research: `docs/llm-orchestrator/research/2026-10-13-long-running-projects-brief.md`.
 
 ## Problem
@@ -127,6 +128,33 @@ writes one line in the outcome record that the fix was reviewed under the
 small-fix clause. A small fix is never exempt from independent review; it gets
 the proportionate one.
 
+**The short landing path (revised 2026-11-30).** The finish skill made an agent
+landing a reviewed, green pull request walk a four-option menu's preconditions
+and run the full local suite on main after every merge, one suite at a time.
+A project that merges dozens of pull requests a day cannot pay a ten-minute
+suite per merge, and CI already runs the same suite on the pull request and on
+main. The skill now opens with the common case: merge (`gh pr merge <n>
+--merge`, or `--auto` while required checks run), confirm `MERGED`, update the
+local base, read the newest CI run on the base and report its state as read,
+delete the merged local branch. The base check is CI on the pull request and
+on main. A supplied option always wins over the short path, and the pull
+request's head must be the local tip. The longer procedure stays for a project with no CI (the
+full suite on main after the merge), red checks, a branch with no pull request
+yet, and stacked tickets (`landing-rules.md`).
+
+The last step used to end with the owner: after a squash merge `git branch -d`
+refuses, and the destructive-git guard refused every `git branch -D`. The
+guard (`scripts/lib/orch-git-classify.py`, `merged_delete_ok`) now lets a
+force-delete through when it is the whole command and every named local branch
+is an ancestor of the origin default branch (local refs only; landing here
+merges with a merge commit, so a landed branch always is one, and a branch
+merged only by squash stays with the owner). A base branch (main,
+master, the origin default) is never exempt, and a local main proves nothing.
+Any doubt blocks: anything in the command beyond a trailing `2>&1`,
+`>/dev/null` or `2>/dev/null`, a character bash could read differently, an
+unknown branch, no python3. Plain `-d` is untouched. Work that never merged is still
+deleted only by the owner.
+
 **Alternatives considered.** A new `landing` skill (rejected: the finish skill
 already does the landing; a second entry point is one more thing to route to).
 Reporting the board from the worktree materialize engine (rejected: that
@@ -160,7 +188,8 @@ findings (rejected: a disposition reuses the landing path R22 already built).
   small pull requests produce that without counting.
 - **Unreproduced serious findings do not block landing.** The prover's
   experiment is the test; a worry without a failing command is a follow-up.
-  Catastrophic and unranked findings still reach the person.
+  Catastrophic findings, and security, privacy or data-integrity ones, still
+  reach the person; an unranked one is handled as serious.
 - **The review loop is bounded by progress, not by a count.** A round that
   finds and fixes reproduced defects continues; a round with no new reproduced
   finding stalls and is adjudicated; a landing never happens over a reproduced

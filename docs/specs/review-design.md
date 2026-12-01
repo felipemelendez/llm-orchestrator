@@ -402,10 +402,18 @@ python3 scripts/lib/orch-review.py findings <run-dir>
   went. A follow-up never lets a branch land over a reproduced defect; how
   long the fix rounds run is decided by progress, up to two failed rounds
   (`skills/finishing-a-branch/references/landing-rules.md`, rule 6).
+  The script counts those rounds and only reports them: per project id and
+  branch, `${XDG_STATE_HOME:-$HOME/.local/state}/llm-orchestrator/review-rounds/`
+  holds the `NOT-READY` runs since the last passing verdict (`INCOMPLETE` is
+  not counted, a detached HEAD is skipped, `run --new-change` resets), and
+  `run`, `wait` and `findings` print `round: N`, with the round bound from
+  round 3 (2026-11-30).
   A sixth disposition, `dropped`, with a `reason`, is accepted for a serious
   or catastrophic finding that was not reproduced (no repro, or one that
   passed on the unpatched copy; a `not_runnable` finding counts) and names no
-  realistic trigger; a catastrophic or unranked one needs the person. It
+  realistic trigger; a catastrophic one, or a security, privacy or
+  data-integrity one, needs the person, and an unranked one is dropped as a
+  serious one is. It
   needs no reference, because it causes no fix, ticket
   or round (`skills/requesting-code-review/references/realistic-findings.md`,
   2026-11-30).

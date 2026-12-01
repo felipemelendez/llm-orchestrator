@@ -52,7 +52,7 @@
 # WHAT IT DOES NOT DO
 #   It never consults `enabled` in cadence.json. This is an explicit tool: you
 #   point it at a tree and it grades that tree. The on/off switch belongs to the
-#   things that run by themselves — the verdict line and the commit-msg hook.
+#   things that run by themselves — the hooks.
 #   It never follows a symlink. A changed or untracked path that is a link gets
 #   a SYMLINK verdict of its own and is excluded from the revert, from the
 #   positive control and from the content shasums (the link's TARGET STRING is

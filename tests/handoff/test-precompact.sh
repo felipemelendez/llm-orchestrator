@@ -30,6 +30,9 @@ SESSION_HOOK="${ROOT}/scripts/hooks/session-start.sh"
 
 TMPHOME="$(mktemp -d)"
 trap 'rm -rf "${TMPHOME}"' EXIT
+# session-start.sh prunes old files under ORCH_HOME on startup. Never let a
+# test run reach the developer's real ~/.llm-orchestrator.
+export ORCH_HOME="${TMPHOME}/orch-home"
 
 if [[ -t 1 ]]; then GREEN=$'\033[32m'; RED=$'\033[31m'; DIM=$'\033[2m'; RESET=$'\033[0m'
 else GREEN=""; RED=""; DIM=""; RESET=""; fi

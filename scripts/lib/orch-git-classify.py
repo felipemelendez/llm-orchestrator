@@ -36,6 +36,7 @@ worktree-local forms (caller proves it is inside one of our worktrees).
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 # A leading `NAME=value` word is an env assignment, not the command.
@@ -358,8 +359,7 @@ def classify_destructive(inv, relax):
         forcing = has_short(flags, "f") or has_short(flags, "D") \
             or has_long(flags, "force")
         if deleting and forcing:
-            return ("git branch -D / -d --force — force-deletes a branch, "
-                    "dropping unmerged commits")
+            return BRANCH_FORCE_REASON
         # A force RENAME drops the destination branch exactly as -D would:
         # `git branch -M main other` overwrites `other`. Same protection
         # removal, different verb.
@@ -569,6 +569,76 @@ def classify_no_verify(inv):
     return None
 
 
+# --- force-deleting a branch that is already merged ---------------------------
+# `git branch -D` is blocked because it drops unmerged commits. A branch whose
+# commits are all on the origin default branch has none to drop. The exemption
+# is asked for only AFTER the rules below have decided to block a force-delete,
+# so a plain `-d` costs nothing and behaves as it always did. It is
+# deliberately narrow, local git only (no network call inside a guard), and
+# every doubt (a missing ref, a git error, a timeout) blocks. A branch merged
+# only by squash is not an ancestor and stays blocked: its owner deletes it.
+#   - the RAW command, not its tokens, must match MERGED_DELETE_RE: one
+#     `git branch <delete flags> <names>`, optionally followed by `2>&1`,
+#     `>/dev/null` or `2>/dev/null`. Every character it admits means the same
+#     to bash as it does here, so a `#`, a quote, a `;`, a `cd` or a second
+#     command can never be read one way by this file and another by the shell;
+#   - no name is a base branch (main, master, the origin default): two base
+#     branches named together once vouched for each other;
+#   - every name is an existing local branch whose tip is an ancestor of the
+#     ORIGIN default branch (a local main proves nothing about what was
+#     pushed).
+BRANCH_FORCE_REASON = (
+    "git branch -D / -d --force — force-deletes a branch, dropping unmerged "
+    "commits. Allowed only for a local branch, never main, master or the "
+    "default branch, whose tip is an ancestor of the origin default branch "
+    "(or delete it yourself if it was squash-merged), written exactly as `git "
+    "branch -D <name>` with nothing else in the command except a trailing "
+    "2>&1, >/dev/null or 2>/dev/null")
+_FLAG = r"(?:-D|-d|-f|-df|-fd|-Df|-fD|--delete|--force|-q|--quiet)"
+_NAME = r"[A-Za-z0-9_][A-Za-z0-9._/+-]*"
+_REDIR = r"(?:2>&1|>/dev/null|2>/dev/null)"
+MERGED_DELETE_RE = re.compile(
+    r"^git +branch((?: +%s)+)((?: +%s)+)(?: +%s)*$" % (_FLAG, _NAME, _REDIR))
+
+
+def _git(*args):
+    # Local ref lookups; 2 s each is far inside the hook's 10 s limit.
+    return subprocess.run(("git",) + args, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          universal_newlines=True, timeout=2)
+
+
+def _commit(ref):
+    r = _git("rev-parse", "--verify", "--quiet", ref + "^{commit}")
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def merged_delete_ok(cmd):
+    """True only when `cmd` is a lone force-delete of merged local branches."""
+    try:
+        m = MERGED_DELETE_RE.match(cmd.strip(" \n"))
+        if not m:
+            return False
+        names = m.group(2).split()
+        r = _git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+        base = r.stdout.strip()
+        prefix = "refs/remotes/origin/"
+        if r.returncode != 0 or not base.startswith(prefix):
+            return False
+        if set(names) & {"main", "master", base[len(prefix):]}:
+            return False
+        if not _commit(base):
+            return False
+        for name in names:
+            tip = _commit("refs/heads/" + name)
+            if not tip or _git("merge-base", "--is-ancestor", tip,
+                               base).returncode != 0:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def main():
     mode = "destructive"
     relax = False
@@ -639,6 +709,9 @@ def main():
         at_cmd_position = False
 
     reason = scan_segments(tokens, mode, relax)
+    # Confident path only: the paranoid re-parse never grants this.
+    if reason == BRANCH_FORCE_REASON and merged_delete_ok(cmd):
+        sys.exit(0)
     if reason:
         print(reason)
         sys.exit(2)

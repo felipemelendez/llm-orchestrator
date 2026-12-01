@@ -80,6 +80,4 @@ Add them in your project's `.mcp.json`.
 ## Privacy
 
 No prompts, commands or outputs are recorded or sent anywhere. The completion
-check reads the transcript Claude Code already keeps and writes nothing. The
-one exception is opt-in: with `ORCH_TELEMETRY=1`, each skill use is recorded
-locally as skill name, time and project hash.
+check reads the transcript Claude Code already keeps and writes nothing.

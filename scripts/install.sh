@@ -273,15 +273,15 @@ case "${cmd}" in
              skills/requesting-code-review/references/refuter-schema.json \
              skills/brainstorming/scripts/server.cjs skills/using-orchestrator/SKILL.md \
              skills/cadence/SKILL.md skills/cadence/CADENCE.md \
-             skills/cadence/scripts/orch-cadence-gate.sh skills/cadence/scripts/orch-cadence-check.sh \
+             skills/cadence/scripts/orch-cadence-gate.sh \
              skills/cadence/scripts/cadence-detect.sh skills/cadence/scripts/cadence-init.sh \
-             skills/cadence/references/commit-msg skills/cadence/references/laws.md \
+             skills/cadence/references/laws.md \
              templates/cadence-global-block.md scripts/lib/orch-task-resources.py \
              skills/cadence/scripts/orch-task-resources.py \
-             scripts/hooks/codex-cadence-adapter.sh scripts/hooks/codex-verify-gate.sh \
-             scripts/lib/codex-cadence-read-command.py scripts/lib/codex-completion-check.py \
+             scripts/hooks/codex-verify-gate.sh \
+             scripts/lib/codex-completion-check.py \
              scripts/lib/codex-old-hooks.py scripts/lib/orch-completion-check.py \
-             scripts/lib/orch-subagent-report.py skills/cadence/scripts/cadence-ruling.sh \
+             scripts/lib/orch-subagent-report.py \
              docs/codex.md docs/codex-provider.md; do
       if [[ ! -f "${ROOT}/${f}" ]]; then
         echo "missing: ${f}"; fail=1
@@ -475,7 +475,9 @@ case "${cmd}" in
           rm -f "${old_skill}/${f}" 2>/dev/null || failed="${failed} ${f}"
         fi
       done < <(cd "${ROOT}/skills/cadence" && find . -type f | sed 's|^\./||'; \
-               echo scripts/lib/orch-task-resources.py; echo .orch-installed)
+               echo scripts/lib/orch-task-resources.py; echo .orch-installed; \
+               echo references/commit-msg; echo scripts/orch-cadence-check.sh; \
+               echo scripts/cadence-ruling.sh)
       find "${old_skill}" -depth -type d -empty -exec rmdir {} \; 2>/dev/null || true
       if [[ -n "${failed}" ]]; then
         echo "error: these files of the skill copy in ${skills_dest} could not be deleted:${failed}. Delete them by hand, or Codex lists the cadence skill twice." >&2
@@ -501,7 +503,7 @@ case "${cmd}" in
       echo "  codex plugin add llm-orchestrator@llm-orchestrator"
       echo "  ${ROOT}/scripts/install.sh --codex"
     fi
-    echo "Then open /hooks in a new Codex session and trust the plugin's four entries (the file guard is listed twice). Installing does not grant hook trust. config.toml was not changed. See docs/codex.md."
+    echo "Then open /hooks in a new Codex session and trust the plugin's two entries. Installing does not grant hook trust. config.toml was not changed. See docs/codex.md."
     echo
     layers_report
     ;;

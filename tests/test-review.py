@@ -1738,6 +1738,83 @@ class ReviewTests(unittest.TestCase):
         review = self.review("full", "claude")
         self.assertEqual((review["verdict"], review["incomplete_reasons"]), ("READY", []))
 
+    # The round count (realistic-findings.md, the round bound)
+    def failing(self):
+        self.reviewer("claude", code_finding())
+        self.prove({"code-review-1": proof()})
+
+    def test_rounds_rise_on_not_ready_and_the_bound_is_named_from_the_third(self):
+        self.failing()
+        for number in (1, 2):
+            self.assertEqual(self.review()["verdict"], "NOT-READY")
+            self.assertEqual(self.printed["round"], number)
+            self.assertNotIn("round_bound", self.printed)
+        run_dir = self.root / "third"
+        started = self.invoke("run", "--detach", "--path", "standard", "--writer", "codex", "--base", self.base,
+                              "--spec", str(self.spec), "--run-dir", str(run_dir), check_rc=0)
+        for text in (started.stdout, self.invoke("wait", str(run_dir), "--seconds", "120", check_rc=0).stdout):
+            printed = json.loads(text)
+            self.assertEqual(printed["round"], 3)
+            self.assertIn("No third patch", printed["round_bound"])
+            self.assertIn("--new-change", printed["round_bound"])
+        shown = self.invoke("findings", str(run_dir), check_rc=0).stdout
+        self.assertTrue(shown.startswith("# Review "), shown[:200])
+        self.assertEqual(shown.splitlines()[2], "round: 3")
+        self.assertEqual(shown.splitlines()[3], MOD.ROUND_BOUND)
+        # A poll of a run still going, or of one that died, names the round too.
+        (run_dir / "review.json").rename(run_dir / "review.kept")
+        for pid, status in ((os.getpid(), "running"), (None, "crashed")):
+            if pid is None:
+                dead = subprocess.Popen(["true"])
+                dead.wait()
+                pid = dead.pid
+            (run_dir / "pid").write_text(str(pid))
+            printed = json.loads(self.invoke("wait", str(run_dir), "--seconds", "0").stdout)
+            self.assertEqual((printed["status"], printed["round"]), (status, 3))
+            self.assertEqual(printed["round_bound"], MOD.ROUND_BOUND)
+        self.review()
+        self.assertEqual(self.printed["round"], 4)
+
+    def test_rounds_reset_on_ready_and_ignore_incomplete(self):
+        self.failing()
+        self.review()
+        self.scenario["claude"]["auth"] = False
+        self.scenario["codex"]["login"] = False
+        self.assertEqual(self.review()["verdict"], "INCOMPLETE")
+        self.assertEqual(self.printed["round"], 2)
+        self.scenario = {"claude": {}, "codex": {}}
+        self.failing()
+        self.review()
+        self.assertEqual(self.printed["round"], 2)
+        self.scenario = {"claude": {}, "codex": {}}
+        self.assertEqual(self.review()["verdict"], "READY")
+        self.assertEqual(self.printed["round"], 3)
+        self.review()
+        self.assertEqual(self.printed["round"], 1)
+        self.assertIn("\nround: 1\n\n", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
+
+    def test_rounds_new_change_counts_from_one_and_another_branch_has_its_own_count(self):
+        self.failing()
+        self.review()
+        self.review()
+        self.git("checkout", "-q", "-b", "other")
+        self.review()
+        self.assertEqual(self.printed["round"], 1)
+        self.git("checkout", "-q", "main")
+        self.review("standard", "codex", "--new-change")
+        self.assertEqual(self.printed["round"], 1)
+        self.review()
+        self.assertEqual(self.printed["round"], 2)
+
+    def test_rounds_are_not_counted_on_a_detached_head(self):
+        self.failing()
+        self.git("checkout", "-q", "--detach")
+        for _ in range(3):
+            self.assertEqual(self.review()["verdict"], "NOT-READY")
+            self.assertNotIn("round", self.printed)
+        self.assertFalse((self.home / "state/llm-orchestrator/review-rounds").exists())
+        self.assertNotIn("\nround: ", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
+
     # R12, R13
     def test_r12_a_prover_ranked_serious_without_repro_is_incomplete(self):
         self.reviewer("claude", code_finding())
@@ -2440,8 +2517,46 @@ class ReviewTests(unittest.TestCase):
         dropped = {"disposition": "dropped", "reason": "no user meets it"}
         dispositions.write_text(json.dumps({"code-review-1": dropped}))
         result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
-        self.assertIn("code-review-1: a catastrophic or unranked finding is dropped only when the person said so",
+        self.assertIn("code-review-1: a catastrophic finding is dropped only when the person said so",
                       result.stderr)
+        dispositions.write_text(json.dumps({"code-review-1": dict(dropped, person_approved=True)}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
+
+    def test_dropped_on_an_unranked_finding_needs_no_person_unless_its_repro_failed(self):
+        self.reviewer("claude", code_finding(), code_finding(line=1))
+        self.prove({"code-review-1": proof(rank="unknown", repro={"command": "true", "patch": FIX}),
+                    "code-review-2": proof(rank="unknown")})
+        review = self.review()
+        self.assertEqual([f["prover_rank"] in MOD.RANKS for f in review["findings"]], [False, False])
+        self.assertEqual([f["reproduced"] for f in review["findings"]], [False, True])
+        self.assertTrue(MOD.kept_from_the_person(review["findings"][0]))
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "no user meets it"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped, "code-review-2": dropped}))
+        result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code-review-2: a reproduced finding is never dropped", result.stderr)
+        self.assertNotIn("code-review-1", result.stderr)
+        fixed = {"disposition": "fixed", "check": "python3 check.py"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped, "code-review-2": fixed}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
+        self.assertEqual(self.outcome_rows()[1]["disposition"], "dropped")
+
+    def test_dropped_on_an_unranked_finding_the_prover_calls_privacy_needs_the_person(self):
+        # PR #75, codex-review-1: the reviewer's words need not carry the word the prover's claim does.
+        self.reviewer("claude", code_finding(summary="debug output may include personal email addresses"))
+        self.prove({"code-review-1": proof(rank="unknown", repro={"command": "true", "patch": FIX},
+                                           claim="Privacy: the debug log writes user email addresses")})
+        review = self.review()
+        self.assertFalse(review["security"])
+        self.assertFalse(MOD.deferred_only_by_the_person(review, review["findings"][0]))
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "no user meets it"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped}))
+        result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code-review-1: a security, privacy or data-integrity finding is dropped only when the person "
+                      "said so", result.stderr)
         dispositions.write_text(json.dumps({"code-review-1": dict(dropped, person_approved=True)}))
         self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
 

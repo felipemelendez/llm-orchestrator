@@ -31,24 +31,26 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 | `fix <id> "<what>"` | continues a finished lane's session with your words |
 | `restart <id> [--model <m>]` | stops the lane's session and starts a fresh one on the same worktree and branch |
 | `takeover` | records this session and its name as the lead; any earlier lead is retired |
-| `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree, files the task |
+| `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree and the merged branch, files the task |
 
 If `.llm-orchestrator.json` sets `roles.writer.model`, pass it as `--model`. Questions for the owner go in
 `owner.md` in the ledger folder (`~/.llm-orchestrator/sessions/<hash>/lanes/`),
 one complete `## ` heading each.
 
 A project's `.llm-orchestrator/lane-settings.json` is merged over the lane
-settings (fewer plugins or MCP servers, `fallbackModel`). If `ORCH_LANE_ENV`
-names a project script, `start` and `restart` take the lane's account from its
-`KEY=VALUE` output.
+settings (fewer plugins or MCP servers, `fallbackModel`). Accounts need no setup:
+a session at its usage limit moves to the next of `~/.claude` and `~/.claude-*`
+that has this plugin enabled. A project script named in `ORCH_LANE_ENV` is
+optional and chooses instead.
 
 ## Loop
 
 1. Start with `orch-lane.sh status`; there is no handoff file and nothing to
-   set up. Your first `add` or `start` records you as the lead unless another
-   lead is still running; the script decides that, and refuses you if one is.
-   Then run `orch-lane.sh takeover` only when the owner asked you to carry on
-   the lanes; otherwise leave them to that lead.
+   set up. `add` and `start` make you the lead, taking over from any earlier
+   one, and say so. To carry on lanes without adding work, run
+   `orch-lane.sh takeover` when the owner asked you to; `fix`, `restart` and
+   `done` refuse you only while another lead is still running; if it is gone
+   they make you the lead too.
    If `status` later says you are not the recorded lead, a newer lead took
    over: stop acting on lane messages, start and land nothing, and tell the
    owner once.
@@ -61,7 +63,8 @@ names a project script, `start` and `restart` take the lane's account from its
    `handed in`, read the card (the pull request body):
    - `READY`: land it with `finishing-a-branch`, keeping the card at the top
      of the body; visual work still waits for the owner's look. Then
-     `orch-lane.sh done <id>`. Land only `READY` cards.
+     `orch-lane.sh done <id>`. Land only `READY` cards. On the short path
+     of `finishing-a-branch`, skip its delete-branch step: `done` does it.
    - A question for the owner: ask it in full and add it to `owner.md`.
    - Something wrong: `orch-lane.sh fix <id> "<what to change>"`.
 5. A lane's question (`asks:` in `status`; its message only wakes you): put
@@ -71,7 +74,7 @@ names a project script, `start` and `restart` take the lane's account from its
    `fix <id> "continue"`. A `working` or `blocked` lane takes words by
    `SendMessage`; a `blocked` one may wait on a prompt (`claude attach <id>`).
 7. A lane that meets its account's usage limit restarts itself on the next
-   account when `ORCH_LANE_ENV` offers one, and the owner gets a notification.
+   account when one is left, and the owner gets a notification.
    If it still shows `at-limit`, no account was left: run the
    `orch-lane.sh restart <id>` that `status` prints when one is.
 8. After a reboot, restart dead lanes one per command.

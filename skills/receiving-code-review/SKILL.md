@@ -93,7 +93,7 @@ twice):
 - `fixed` names the check that failed before the fix and passes after it.
 - `refuted` quotes one line of the reviewed files that contradicts the claim;
   the script checks the quote, and refuses it for a reproduced, catastrophic
-  or unranked finding (those are fixed, or ignored by the person).
+  or unranked finding (fixed, or ignored by the person).
 - `settled` quotes one whole entry of the spec's `## Settled` section; the
   script checks it against the spec the run read and refuses it for a
   reproduced, catastrophic or unranked finding.
@@ -102,7 +102,8 @@ twice):
   `finishing-a-branch`'s `references/landing-rules.md`); the script refuses it
   for a reproduced finding or a failed or unrun repro; a security, privacy or
   data-integrity finding needs `"person_approved": true`.
-- `dropped` says why it lacks a reproduction and realistic trigger
+- `dropped` says why it lacks a reproduction and realistic trigger;
+  unranked counts as serious
   (`requesting-code-review`'s `references/realistic-findings.md`).
 - `ignored` gives a reason. A blocking finding may be ignored only when the
   person said so; add `"person_approved": true`.

@@ -63,16 +63,16 @@ PYEOF
   fi
 }
 
-# The one wording for a bad workflow, shared with orch-cadence-check.sh,
+# The one wording for a bad workflow, shared with
 # cadence-init.sh and orch-task-resources.py (tests/test-cadence-docs.sh).
-ORCH_WORKFLOW_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line, through a ruling (cadence-ruling.sh) if the project is armed'
+ORCH_WORKFLOW_FIX='needs "workflow": "proportional" (the legacy workflow was removed); add or fix that one line'
 
 # orch_protocol_config_error <state>: the one line a hook shows for a config
 # that is an error ("error" or "undecodable"); nothing for any other state.
 orch_protocol_config_error() {
   case "${1:-}" in
     error)       printf 'cadence: docs/llm-orchestrator/cadence.json %s\n' "${ORCH_WORKFLOW_FIX}" ;;
-    undecodable) printf 'cadence: docs/llm-orchestrator/cadence.json does not decode; repair the JSON, through a ruling (cadence-ruling.sh) if the project is armed\n' ;;
+    undecodable) printf 'cadence: docs/llm-orchestrator/cadence.json does not decode; repair the JSON\n' ;;
   esac
 }
 
@@ -97,8 +97,8 @@ orch_protocol_has_verification() { # <reply>
 # — the content is NESTED under "message". An earlier version read only the
 # top-level "content" key, so on every real transcript it extracted nothing and
 # every consumer bailed at its `[[ -n "${REPLY}" ]] || exit 0` guard. That
-# silently disabled the verify gate and the retry cap's
-# Stop path: they ran on every turn, found no reply, and passed. A gate that
+# silently disabled the verify gate: it ran on every turn, found no reply, and
+# passed. A gate that
 # always passes looks exactly like a gate that never trips, which is why this
 # survived. tests/test-protocol-hooks.sh now fixtures both shapes.
 #

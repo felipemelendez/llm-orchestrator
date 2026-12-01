@@ -3,8 +3,49 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.23.0] - 2026-11-30 — plain claude start, rules change in chat, less machinery
 
+- **Lanes: accounts need no setup.** With `ORCH_LANE_ENV` unset, a lane or
+  lead at its usage limit moves to the next of `~/.claude` and `~/.claude-*`
+  whose `settings.json` has this plugin enabled. A project script stays
+  optional and wins when set.
+- **Lanes: a new session given tickets becomes the lead.** `add` and `start`
+  take over from any earlier lead, running or not, and say so; `fix`,
+  `restart` and `done` still refuse a session that is not the lead.
+- **Lanes: `done` deletes the merged lane branch**, or says in one line that
+  it kept it. A second caller for a new lead no longer waits a minute. The
+  SessionStart hook also runs for a forked session.
+- **The rule seal is removed. A rule changes when the person says so in the
+  conversation.** The agent then edits the rule file (`LAWS.md`,
+  `cadence.json`, or the marked block in `CLAUDE.md`/`AGENTS.md`), adds the
+  next numbered ruling to `LAWS.md` with the date, the person's exact words
+  and what changed, and commits it alone, by explicit path. A subagent's or
+  another session's message is never the person's say-so. This one rule is in
+  the marked block and the `LAWS.md` template; nothing enforces it.
+- **Why.** A month of session records: the seal caught nothing real, refused
+  46 honest commits (all of them merges of main that carried an approved
+  ruling), and the owner ran the ruling command 77 times across four projects.
+- **Removed:** the `LOCK.sha256` fingerprint and `orch-cadence-check.sh`
+  (`--lock`, `--audit`, `--commit-msg`, `--verdict`, `--entries`); the
+  `commit-msg` git hook; the end-of-turn lock check (`orch-cadence-stop.sh`,
+  `ORCH_STRICT_CADENCE_LOCK`); the lock part of the session-start line; the
+  `Edit(...)` deny rules `cadence-init` wrote; the Codex file guard
+  (`codex-cadence-adapter.sh`), which was the same edit block on Codex; the
+  `lock_extra` config key. The `cadence-ruling.sh` command is no longer
+  installed or referenced; its script is deleted in the next change.
+- **Kept:** `cadence.json` and `workflow: proportional`, reading `LAWS.md`
+  first, the Simple/Standard/Full paths, the review rules, the marked block,
+  and `cadence-init`. The session still opens with
+  `cadence: LAWS.md (ruling <N>)` or the configuration error.
+- **Projects with the old seal.** Nothing in the plugin removes it. While
+  `docs/llm-orchestrator/LOCK.sha256` exists, session start and `cadence-init`
+  print one line saying the seal is still there and naming the command the
+  owner runs once to remove it; until then rule changes wait.
+- **Upgrade note.** A project that added the old CI step running
+  `.githooks/orch-cadence-check.sh --audit HEAD`, or copied the end-of-turn
+  cadence hook (`orch-cadence-stop.sh`) into its own settings by hand, removes
+  those lines when it removes the seal. `install.sh --codex` also removes the
+  seal's files from an old skill copy.
 - **Lanes: no start line.** Open plain `claude` in the project. The lead is
   whichever session starts using lanes: with no lead recorded, the first
   `orch-lane.sh add` or `start` records the caller's session id
@@ -41,6 +82,84 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   is done in the session; 3+ independent small tasks inside one branch and
   pull request go to `dispatching-parallel-agents`; separate tickets that each
   land as their own pull request run as lanes.
+- **The repeat warning (`orch-retry-cap.sh`) is removed.** It ran at the end of
+  every turn and every helper agent's run, and never caught a stuck agent. The
+  session records under `~/.claude/projects` and `~/.claude-tribe/projects`
+  (5 to 30 November 2026) hold 914 output records of it across 186 helper-agent
+  transcripts, 688 of them pushed into 44 agents as an extra message. In all
+  186 the repeated command was a wait: a `sleep` or `until` loop, or a status
+  read, while a build or a hold finished. The five read in full each answered
+  "that was waiting, not a stuck loop" and changed nothing, at the cost of one
+  more turn per warning (up to 82 in one transcript). None of the 394 main
+  session records contains the warning, so the coordinator it addresses never
+  saw it, and its second detector (three identical replies in a row) never
+  fired at all. `ORCH_RETRY_CAP`, `ORCH_RETRY_CAP_N` and `ORCH_STRICT_RETRY`
+  no longer do anything; `ORCH_HOOK_PROFILE=strict` now only makes the
+  report-shape check block.
+- **Skill telemetry (`skill-telemetry.sh`) is removed.** It was off by default,
+  nothing in the plugin read its output file, and no output file exists on this
+  machine, yet it started a process after every Skill call. The `PostToolUse`
+  hook entry is gone with it, and `ORCH_TELEMETRY` no longer does anything.
+- **Upgrade note for `--copy` installs with hand-wired hooks.** Re-running
+  `install.sh --copy` removes the two scripts but leaves your project's
+  `.claude/settings.json` alone. If you copied the hook entries into it by
+  hand, delete the ones whose command ends in `orch-retry-cap.sh` (under `Stop`
+  and `SubagentStop`) and `skill-telemetry.sh` (under `PostToolUse`); otherwise
+  they call files that no longer exist. Keep your other hooks.
+- **Moved check.** The one unrelated check the telemetry test suite held (dry-run does not disarm the
+  destructive-git guard) moved to `tests/test-destructive-git-guard.sh`.
+- **Old files are pruned once per session, not at every turn end.** It
+  happens when a session starts, not after compaction, clear or resume, and not
+  under `ORCH_HOOK_DRY_RUN=1`; turning off `orch-session-start` turns it off
+  too. Deleting
+  old trash, cached research, toolchain and architecture caches and handoff
+  markers moved from `orch-stop.sh` to the new `scripts/lib/orch-prune.sh`,
+  which `session-start.sh` runs. The same ages apply, and
+  `ORCH_DISABLED_HOOKS=orch-stop` still turns it off. `orch-stop.sh` keeps its
+  two other jobs: sweeping stale lock folders and dropping records of worktrees
+  that no longer exist.
+- **The implementer no longer refuses a message with no isolation line.** When
+  the dispatch message declares no isolation mode and names no sibling writer,
+  `orch-implementer` works in the checkout it was started in and reports
+  `Isolation: none declared — worked in <path>` in its Status block, instead of
+  returning BLOCKED and costing a round trip. It still returns BLOCKED when a
+  sibling writer is named without a worktree path or a shared-checkout
+  declaration with a file list.
+- **Landing: a short path for a reviewed, green pull request.**
+  `finishing-a-branch` now opens with the common case: merge
+  (`gh pr merge <n> --merge`, or `--auto` while required checks run), confirm
+  it merged, update the local base branch, read CI on the base and report it as
+  read, delete the merged local branch. An option given to `/finish` still
+  wins. The
+  base check is CI on the pull request and on main; the full local suite is no
+  longer run on main after every merge. The longer procedure stays for a
+  project with no CI (the suite on main after the merge), red checks, a branch
+  with no pull request yet, and stacked tickets (`references/landing-rules.md`,
+  whose session-start catch-up reads CI the same way). The skill went from 181
+  lines to 164; `/llm-orchestrator:finish` and
+  `docs/specs/landing-discipline.md` say the same.
+- **Git guard: a merged branch can be deleted.** `git branch -D <branch>`, run
+  as a command on its own (a trailing `2>&1`, `>/dev/null` or `2>/dev/null`
+  aside), is allowed when every named local branch is an ancestor of the
+  origin default branch, read from local refs with no network call.
+  Everything else is refused as
+  before: unmerged work, main, master and the default branch themselves, a
+  branch merged only into a local main, a branch with commits made after the
+  merge, a branch merged only by squash (its owner deletes it), a second
+  command beside it, `cd` or `git -C`, no python3.
+- **Review: the runner counts rounds and names the round bound.**
+  `orch-review.py` links the runs of one change by project id and branch and
+  keeps, under the state home in `review-rounds/`, how many finished
+  `NOT-READY` since the last passing verdict (`INCOMPLETE` does not count; a
+  detached HEAD is not counted). `run`, `wait` and `findings` print
+  `round: N`, and from round 3 a `round_bound` message: no third patch, take
+  the prior-art approach or the reviewer's simplest alternative, or report the
+  change as blocked. It informs and never refuses. `run --new-change` resets
+  the count for a branch reused for different work.
+- **Review: an unranked finding no longer stops for the owner.** `record`
+  accepts `dropped` for an unranked finding on the agent's own word, as for a
+  serious one; only a catastrophic, security, privacy or data-integrity
+  finding still needs `"person_approved": true`.
 
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 

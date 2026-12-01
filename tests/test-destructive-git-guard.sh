@@ -575,9 +575,120 @@ RC=$(forged_rc "git reset --hard HEAD~2")
 [[ "$RC" == "2" ]] && ok "gitdir pointing outside .git/worktrees/ does not relax" \
   || fail "non-worktrees gitdir relaxed" "expected 2, got $RC"
 
+printf '\n%s== branch -D: a merged branch may go, unmerged work may not ==%s\n' "$DIM" "$RESET"
+# Landing a pull request ended with a `git branch -D` only the owner could run:
+# after a squash merge plain `-d` refuses, and the guard refused `-D` whatever
+# the branch held. A branch with nothing unmerged has nothing to drop. The proof
+# is local refs only: the `gh` stub leaves a marker if the guard ever asks it.
+MR="$TMP/merged"; mkdir -p "$MR" "$TMP/bin"
+( cd "$MR" && { git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }; } \
+    && git config user.email t@t.t && git config user.name t \
+    && echo s > s.txt && git add s.txt && git commit -qm s \
+    && git branch done-topic && git branch other-done && git branch master \
+    && git update-ref refs/remotes/origin/main HEAD \
+    && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main \
+    && git checkout -q -b open-topic && echo w > w.txt && git add w.txt && git commit -qm w \
+    && git branch squashed \
+    && git checkout -q -b squashed-then-more && echo m > m.txt && git add m.txt && git commit -qm m \
+    && git checkout -q main && echo l > l.txt && git add l.txt && git commit -qm local-only \
+    && git branch on-local-main ) >/dev/null 2>&1
+SQ_TIP=$(git -C "$MR" rev-parse squashed)
+# A gh that would vouch for the squash-merged branch, if it were ever asked.
+cat > "$TMP/bin/gh" <<GH
+#!/usr/bin/env bash
+: > "$TMP/gh-asked"
+printf '{"state":"MERGED","headRefOid":"%s"}\n' "$SQ_TIP"
+GH
+chmod +x "$TMP/bin/gh"
+git -C "$MR" remote add origin https://example.invalid/x.git
+rc_for_mr() { _mkpayload "$1"; ( cd "$MR" && PATH="$TMP/bin:$PATH" bash "$GUARD" < "$_PAYLOAD" ) >/dev/null 2>&1; echo $?; }
+allows_mr() { [[ "$(rc_for_mr "$1")" == "0" ]] && ok "MERGED-ALLOW: $1" || fail "MERGED-ALLOW: $1" "expected exit 0"; }
+blocks_mr() { [[ "$(rc_for_mr "$1")" == "2" ]] && ok "UNMERGED-BLOCK: $1" || fail "UNMERGED-BLOCK: $1" "expected exit 2"; }
+if command -v python3 >/dev/null 2>&1; then
+# An ancestor of the origin default branch: nothing to lose, and gh is not asked.
+allows_mr "git branch -D done-topic"
+allows_mr "git branch -d -f done-topic"
+allows_mr "git branch --delete --force done-topic other-done"
+# The redirects agents habitually add are still "on its own"; nothing else is.
+allows_mr "git branch -D done-topic 2>&1"
+allows_mr "git branch -D done-topic >/dev/null 2>&1"
+allows_mr "git branch -D done-topic 2>/dev/null"
+# Plain -d was always allowed and git itself protects it: no merge proof.
+allows_mr "git branch -d squashed"
+allows_mr "git branch -d open-topic"
+fi
+# A branch merged only by squash is not an ancestor: it stays blocked, the
+# message says who deletes it, and no pull-request lookup is made for it.
+blocks_mr "git branch -D squashed"
+blocks_mr "git branch -D squashed-then-more"
+[[ ! -e "$TMP/gh-asked" ]] && ok "the guard never asks gh" || fail "the guard never asks gh" "the stub ran"
+grep -q 'gh' <<< "$(sed -n '/^def merged_delete_ok/,/^def main/p' "$ROOT/scripts/lib/orch-git-classify.py")" \
+  && fail "merged_delete_ok makes no network call" "it mentions gh" || ok "merged_delete_ok makes no network call"
+grep -q 'or delete it yourself if it was squash-merged' "$ROOT/scripts/lib/orch-git-classify.py" \
+  && ok "the block message covers the squash-merged case" || fail "the block message covers the squash-merged case" "missing"
+# Unmerged work stays refused, alone or beside a merged branch.
+blocks_mr "git branch -D open-topic"
+blocks_mr "git branch -D done-topic open-topic"
+blocks_mr "git branch -D no-such-branch"
+# Merged means on the ORIGIN default branch: a commit that is only on the local
+# main was never pushed, and a local main or master proves nothing.
+blocks_mr "git branch -D on-local-main"
+# A base branch is never exempt, alone or vouching for another (measured: with
+# main and master at one unpushed commit, `-D main master` deleted both).
+blocks_mr "git branch -D main"
+blocks_mr "git branch -D master"
+blocks_mr "git branch -D main master"
+blocks_mr "git branch -D done-topic master"
+# The exemption is one whole command: nothing may move the branch, or the
+# directory, between the check and the deletion.
+blocks_mr "git commit -qm x && git branch -D done-topic"
+blocks_mr "git branch -D done-topic; git branch -D open-topic"
+blocks_mr "git branch -D done-topic;"
+blocks_mr "git branch -D done-topic > out.txt"
+blocks_mr "git branch -D done-topic | cat"
+blocks_mr "cd /elsewhere && git branch -D done-topic"
+blocks_mr "git -C /elsewhere branch -D done-topic"
+blocks_mr "nice git branch -D done-topic"
+blocks_mr "git branch -D -r origin/done-topic"
+blocks_mr "git branch -M done-topic open-topic"
+blocks_mr 'git branch -D $B'
+# Anything the tokenizer could read differently from bash is not exempted:
+# shlex drops `#...` as a comment, bash keeps `open#x` as one word.
+blocks_mr "git branch -D done-topic open-topic#x"
+blocks_mr "git branch -D done-topic #open-topic"
+blocks_mr "git branch -D 'done-topic'"
+blocks_mr "git branch -D done-topic@{1}"
+if command -v python3 >/dev/null 2>&1; then
+# The origin default branch is the base whatever it is called, and is itself
+# never deleted; a leftover origin/main is no longer a base.
+git -C "$MR" branch trunk open-topic
+git -C "$MR" update-ref refs/remotes/origin/trunk "$(git -C "$MR" rev-parse open-topic)"
+git -C "$MR" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+allows_mr "git branch -D open-topic"
+blocks_mr "git branch -D trunk"
+blocks_mr "git branch -D squashed-then-more"
+# No origin default branch recorded: no ancestry proof at all.
+git -C "$MR" symbolic-ref -d refs/remotes/origin/HEAD
+blocks_mr "git branch -D done-topic"
+fi
+# Without the classifier every force-delete is refused, and the message must
+# not promise an exemption this path never grants.
+FB_MSG=$(grep -A2 '^# --- git branch -D / --delete --force' "$GUARD"; grep 'reason="git branch -D' "$GUARD")
+case "$FB_MSG" in *"every force-delete is refused"*) ok "the regex fallback's message promises no exemption" ;;
+  *) fail "the regex fallback's message promises no exemption" "wording changed" ;; esac
+case "$(grep 'reason="git branch -D' "$GUARD")" in *"allowed only"*) fail "the regex fallback's message promises no exemption (no 'allowed only')" "it does" ;;
+  *) ok "the regex fallback's message says nothing is allowed there" ;; esac
+
 printf '\n%s== ORCH_ALLOW_DESTRUCTIVE_GIT=1 overrides (lets it through) ==%s\n' "$DIM" "$RESET"
 OVR=$(printf '{"tool_input":{"command":"git reset --hard"}}' | ORCH_ALLOW_DESTRUCTIVE_GIT=1 bash "$GUARD" >/dev/null 2>&1; echo $?)
 [[ "$OVR" == "0" ]] && ok "ORCH_ALLOW_DESTRUCTIVE_GIT=1 → git reset --hard allowed" || fail "override" "expected exit 0, got $OVR"
+
+# Moved here from the removed telemetry suite: dry-run must never disarm the guard.
+# rc_for runs the guard inside the MAINDIR fixture, so the result does not
+# depend on the folder the suite was started from.
+rc=$(ORCH_HOOK_DRY_RUN=1 rc_for "git reset --hard HEAD~3")
+if [[ "$rc" == "2" ]]; then ok "guard still blocks under ORCH_HOOK_DRY_RUN (exit 2)"
+else fail "guard not bypassable by dry-run" "expected exit 2, got $rc"; fi
 
 printf '\n'
 if (( FAIL == 0 )); then

@@ -95,11 +95,12 @@ Rules, each with what makes it true:
    plain session has a default one, the folder name plus two characters) go to the ledger's `lead` file. A lane
    (`ORCH_LANE` set) is never recorded. Lanes address the lead by that recorded name. With `crossSessionInbound`
    unset, a lead in default, acceptEdits or auto mode receives the messages of lanes (auto) with no setting; a
-   lead in bypass mode would hold them. When the recorded lead is no longer running (`lead_alive`, asked of
-   the lead's own account folder), the next session to `add`, `start`, `fix`, `restart` or `done` is recorded in
-   its place and carries on: a stale record never refuses anyone. While the recorded lead is running, another
-   session is refused, and takes over with `takeover` only when the owner asks it to
-   carry on. `status` begins with the recorded
+   lead in bypass mode would hold them. `add` and `start` are new work the owner gave this session, so they
+   make the caller the lead even when a different recorded lead is still running, and print that the earlier
+   one is retired: opening a new `claude` and giving it tickets just works. `fix`, `restart` and `done` refuse a
+   session that is not the recorded lead while that lead is running (that is what stops a retired lead woken by
+   a lane message from acting); when the recorded lead is no longer running (`lead_alive`), the caller is
+   recorded in its place and the command proceeds, so a next-day session can close yesterday's lanes. `status` begins with the recorded
    lead, and tells a session with a different id that it is not the lead and does nothing with lane messages;
    `start`, `fix`, `restart` and `done` refuse that session outright, and the lead runs `status` first on every
    lane message. The recorded id is matched as a prefix, so the short id works. The
@@ -323,7 +324,7 @@ too: the plugin may be enabled in only one account folder, and a session moved t
 neither its skills nor its hooks. The script records the new lead at once (name `lead`, `config_dir`, `tried`),
 starts it without the caller's `ORCH_LANE`, and stops the earlier lead if it is listed with an id. One `mkdir`
 in the ledger (`lead-restart.claim`, dropped after ten minutes if left behind) lets one caller start it; another
-waits up to a minute for the recorded lead to change and prints that. The owner opens a restarted lead with
+starts nothing and prints the lead on record at once. The owner opens a restarted lead with
 `claude agents`, then attach; the notification gives `CLAUDE_CONFIG_DIR=<dir> claude agents` when it is on a
 named account folder.
 
@@ -374,6 +375,11 @@ four-lane cap ("the count of four agents is not a limit"). Phoebe's `max_lanes: 
 carried over. Follows: Gastown propulsion principle.
 
 ## 7. Multiple accounts
+
+No setup (built). With `ORCH_LANE_ENV` unset, a lane or lead at its usage limit moves to the first of `~/.claude`
+and each `~/.claude-*` folder whose `settings.json` has this plugin enabled under `enabledPlugins` (so only real
+account folders with the plugin count) that is neither in `tried` nor the folder in use (`default_account`). A
+first `start` stays on the lead's account. A project script, below, is optional and wins when set.
 
 Project-side (built). If `ORCH_LANE_ENV` names an executable, `start` and `restart` run it with the task id and
 the accounts already tried (the task's `tried`, comma-separated; `default` is the lead's own account). Its

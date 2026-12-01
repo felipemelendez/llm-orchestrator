@@ -166,7 +166,11 @@ while IFS= read -r dir; do
     # abandoned dependency).
     # 2026-11-30: +32 (1570 to 1602): a supplied option first, then authorized landing skips the menu.
     # 2026-11-30: +1 (1602 to 1603): `dropped` joins the resolved dispositions.
-    finishing-a-branch)            limit=1603  ;;
+    # 2026-11-30: -71 (1603 to 1532): the short path for a reviewed, green pull
+    # request leads (its entry conditions, the CI read and the branch delete);
+    # the menu preamble, the post-merge local suite and the "before" output
+    # block are cut. This ceiling goes down, never up.
+    finishing-a-branch)            limit=1532  ;;
     # 2026-10-11: +35, +35 and +40 for the design-simplicity check every review
     # asks (Felipe): the question, the finding kind and how a design finding is
     # handled are facts the three skills now carry, not narration.
@@ -197,7 +201,8 @@ while IFS= read -r dir; do
     # fresh session takes over, and the bypass-mode note (Felipe: "I just want to be able to start Claude").
     # 2026-11-30: +21 (842 to 863): an interactive lead is never stopped on an API error (Felipe).
     # 2026-11-30: -10 (863 to 853): lead recovery reduced to two paths; `lead-off` and resume removed.
-    lanes)                         limit=853   ;;
+    # 2026-11-30: +42 (853 to 895): accounts with no setup, `add`/`start` take the lead, a lead that is gone never refuses, `done` deletes the branch.
+    lanes)                         limit=895   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then
