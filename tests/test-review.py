@@ -2505,10 +2505,30 @@ class ReviewTests(unittest.TestCase):
         dropped = {"disposition": "dropped", "reason": "no user meets it"}
         dispositions.write_text(json.dumps({"code-review-1": dropped}))
         result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
-        self.assertIn("code-review-1: a catastrophic or unranked finding is dropped only when the person said so",
+        self.assertIn("code-review-1: a catastrophic finding is dropped only when the person said so",
                       result.stderr)
         dispositions.write_text(json.dumps({"code-review-1": dict(dropped, person_approved=True)}))
         self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
+
+    def test_dropped_on_an_unranked_finding_needs_no_person_unless_its_repro_failed(self):
+        self.reviewer("claude", code_finding(), code_finding(line=1))
+        self.prove({"code-review-1": proof(rank="unknown", repro={"command": "true", "patch": FIX}),
+                    "code-review-2": proof(rank="unknown")})
+        review = self.review()
+        self.assertEqual([f["prover_rank"] in MOD.RANKS for f in review["findings"]], [False, False])
+        self.assertEqual([f["reproduced"] for f in review["findings"]], [False, True])
+        self.assertTrue(MOD.kept_from_the_person(review["findings"][0]))
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "no user meets it"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped, "code-review-2": dropped}))
+        result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code-review-2: a reproduced finding is never dropped", result.stderr)
+        self.assertNotIn("code-review-1", result.stderr)
+        fixed = {"disposition": "fixed", "check": "python3 check.py"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped, "code-review-2": fixed}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
+        self.assertEqual(self.outcome_rows()[1]["disposition"], "dropped")
 
     def test_r23_follow_up_is_refused_for_a_mild_finding_and_for_a_repro_that_never_ran(self):
         self.scenario["codex"]["sandbox"] = False

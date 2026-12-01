@@ -14,6 +14,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   the prior-art approach or the reviewer's simplest alternative, or report the
   change as blocked. It informs and never refuses. `run --new-change` resets
   the count for a branch reused for different work.
+- **Review: an unranked finding no longer stops for the owner.** `record`
+  accepts `dropped` for an unranked finding on the agent's own word, as for a
+  serious one; only a catastrophic, security, privacy or data-integrity
+  finding still needs `"person_approved": true`.
 
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 

@@ -3101,8 +3101,9 @@ dropped    {"disposition": "dropped",
            finding counts) and names no realistic trigger: who
            does what, in normal use of this product, to hit it
            (references/realistic-findings.md). It causes no fix, ticket or
-           round. A catastrophic or unranked finding, and a security, privacy
-           or data-integrity one, also needs "person_approved": true.
+           round. An unranked finding is dropped as a serious one is. A
+           catastrophic finding, and a security, privacy or data-integrity
+           one, also needs "person_approved": true.
 
 ignored    {"disposition": "ignored", "reason": "<why>"}
            A blocking finding (status verified, unverified, promoted,
@@ -3112,7 +3113,8 @@ Never refuted, settled or follow-up, whatever the entry says:
   - a reproduced finding (it showed a wrong result): record it fixed, or
     ignored with person_approved: true once the person decides;
   - a catastrophic or unranked finding: the person decides it, recorded as
-    fixed, ignored or dropped with person_approved: true.
+    fixed, ignored or dropped with person_approved: true (an unranked one
+    that did not reproduce is dropped without the person).
 
 "person_approved": true records that the person said so in this session;
 an agent never sets it on its own judgment.
@@ -3189,9 +3191,10 @@ def command_record(args):
             why = dropped_refused(found)
             if why:
                 own.append(why)
-            elif kept_from_the_person(found) and entry.get("person_approved") is not True:
-                own.append("a catastrophic or unranked finding is dropped only when the person said so "
-                           "(person_approved: true)")
+            elif "catastrophic" in (found.get("prover_rank"), found.get("rank")) \
+                    and entry.get("person_approved") is not True:
+                # An unranked finding is dropped as a serious one is: a forgotten rank does not call the person.
+                own.append("a catastrophic finding is dropped only when the person said so (person_approved: true)")
             if not (isinstance(entry.get("reason"), str) and entry["reason"].strip()):
                 own.append("dropped needs the reason it has no reproduction and no realistic trigger "
                            "(\"reason\": \"<why>\")")

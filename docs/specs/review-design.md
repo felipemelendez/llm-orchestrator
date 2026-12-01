@@ -411,7 +411,9 @@ python3 scripts/lib/orch-review.py findings <run-dir>
   A sixth disposition, `dropped`, with a `reason`, is accepted for a serious
   or catastrophic finding that was not reproduced (no repro, or one that
   passed on the unpatched copy; a `not_runnable` finding counts) and names no
-  realistic trigger; a catastrophic or unranked one needs the person. It
+  realistic trigger; a catastrophic one, or a security, privacy or
+  data-integrity one, needs the person, and an unranked one is dropped as a
+  serious one is. It
   needs no reference, because it causes no fix, ticket
   or round (`skills/requesting-code-review/references/realistic-findings.md`,
   2026-11-30).
