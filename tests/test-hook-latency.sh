@@ -114,6 +114,22 @@ check_latency() {
 }
 
 check_latency "session-start.sh"            "$START_EVENT"   "$SESSION_BUDGET_MS"
+# The same start with a handoff note and two open lanes in the project folder:
+# the path that reads the note's first line and counts the ledger.
+git init -q "$TMP/pickup"
+PICKUP_DIR="$(cd "$TMP/pickup" && . "${ROOT}/scripts/lib/orch-project.sh" && orch_project_session_dir)"
+mkdir -p "$PICKUP_DIR/lanes"
+printf 'handoff: session=latency written=2026-12-01T00:00:00Z\n\nOpen: one ticket.\n' > "$PICKUP_DIR/handoff.md"
+: > "$PICKUP_DIR/lanes/a.task"; : > "$PICKUP_DIR/lanes/b.task"
+PICKUP_RUN="$TMP/pickup-run.sh"
+printf 'cd "%s" && CLAUDE_PROJECT_DIR="%s" exec bash "%s"\n' "$TMP/pickup" "$TMP/pickup" "${HOOKS}/session-start.sh" > "$PICKUP_RUN"
+if bash "$PICKUP_RUN" < "$START_EVENT" 2>/dev/null | grep -q 'An earlier session left a note.*lanes: 2 open'; then
+  ms=$(time_hook "$PICKUP_RUN" "$START_EVENT")
+  if (( ms < SESSION_BUDGET_MS )); then ok "session-start.sh with a handoff note and open lanes: ${ms}ms (< ${SESSION_BUDGET_MS}ms)"
+  else fail "session-start.sh with a handoff note and open lanes: ${ms}ms" "exceeds ${SESSION_BUDGET_MS}ms budget"; fi
+else
+  fail "session-start.sh with a handoff note and open lanes" "the note and lanes were not reported, so that path was not timed"
+fi
 check_latency "user-prompt-submit.sh"       "$PROMPT_EVENT"
 check_latency "orch-handoff-nudge.sh"       "$TRANSCRIPT_EVENT"
 # The nudge's slow path: a transcript over the floor, where it counts tokens and

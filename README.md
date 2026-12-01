@@ -61,6 +61,7 @@ Out of the box the plugin stays quiet and adds these things:
 - **Two guards.** In your main working folder (not a separate worktree the plugin created), git commands that would throw away uncommitted work, such as `git reset --hard` or `git stash`, are refused. So is skipping git's own hooks or commit signing (`--no-verify` and similar).
 - **Reviews cannot fill the disk.** The reviewers the plugin starts get a third guard, which refuses commands that could fill the disk; your own sessions do not. Reviews also stop when the disk runs low, and remove their copies when they finish.
 - **Two short reminders, only when they apply.** Asking about a library, version or security topic while designing something reminds the assistant to check current docs first. On a very long conversation, the assistant is reminded once to write a handoff note ([when](./docs/install.md#other-settings)).
+- **A new session carries on by itself.** When you end a session, ask for a handoff, or the assistant stops with work still open, it leaves one short note for the project outside Git and tells you to open a new session. The new session is shown where the note is (if it is under 7 days old) and how many lanes are open, reads it first, and tells you in a line or two what it is picking up. You never paste a prompt.
 - **Nothing leaves your machine.** Usage telemetry is off unless you turn it on.
 
 Every hook and switch: [Settings](./docs/install.md#settings).

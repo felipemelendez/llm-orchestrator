@@ -39,6 +39,19 @@ orch_project_hash() {
   orch_sha1_of "${PWD}"
 }
 
+# The project's state folder outside Git: the folder scripts/orch-lane.sh keeps
+# its ledger in (sessions/<project-hash>/ under ORCH_HOME), by the same rule.
+# The hash is taken at the main checkout's root, so a subdirectory and a linked
+# worktree give the same folder. Local git only; no network.
+orch_project_session_dir() { # [start-dir]
+  (
+    cd "${1:-.}" 2>/dev/null || exit 1
+    common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+      && cd "$(dirname "${common}")" 2>/dev/null
+    printf '%s/sessions/%s' "${ORCH_HOME:-${HOME}/.llm-orchestrator}" "$(orch_project_hash)"
+  )
+}
+
 # Where is this project's cadence?
 #
 # Every hook that asks whether the cadence is on uses this one rule, so session
