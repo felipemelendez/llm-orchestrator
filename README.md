@@ -67,7 +67,7 @@ Every hook and switch: [Settings](./docs/install.md#settings).
 
 ## Lanes (optional, for many tickets)
 
-To work through many tickets at once, name one session `lead` (`claude --name lead --settings "$(<plugin>/scripts/orch-lane.sh lead-settings)"`, run in your project) and ask it to use the lanes skill. It starts each ticket as its own background session in its own worktree, reads the pull request each one opens, and lands them one at a time. If the lead session ends, a new one named `lead` runs `orch-lane.sh takeover`, then picks up from `orch-lane.sh status`. Details: [docs/specs/lanes.md](./docs/specs/lanes.md).
+Open `claude` in your project as usual; there is no start command and you do not have to ask for lanes. A question or a single change is handled in that session. When the work is several separate tickets, or a project whose parts each end in their own pull request, the session becomes the lead: it starts each ticket as its own background session in its own worktree, reads the pull request each one opens, and lands them one at a time. If the lead stalls it is restarted in the background and you get a notification; to pick the work up yourself, open `claude` in the project and say to carry on. Details: [docs/specs/lanes.md](./docs/specs/lanes.md).
 
 ## The cadence (optional, per project)
 

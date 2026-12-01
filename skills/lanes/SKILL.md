@@ -1,6 +1,6 @@
 ---
 name: lanes
-description: Use when you are the lead session of a project that runs tickets as lanes, or the owner asks to run several tickets in parallel as separate background sessions, each in its own worktree with its own pull request.
+description: Use when the work is several independent tickets or a multi-part project whose parts would each end in their own pull request - run them as lanes, one background session per ticket in its own worktree - or when you are already the lead of a project's lanes. Not for a question, a single change, or tightly coupled edits.
 ---
 
 # Lanes
@@ -10,9 +10,11 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 
 ## Rules
 
-1. One lead: the session named `lead` that the ledger records. Any other
+1. One lead: the session the ledger records, under whatever name it has. The
+   first session to `add` or `start` is recorded by that command. Any other
    session starts nothing and does nothing with lane messages.
-2. The lead plans and lands; it never writes code.
+2. The lead does not work on a lane's ticket; anything else the owner asks
+   for in this session it does as usual.
 3. Only the lead lands, one at a time. Lanes cannot merge or push to the base.
 4. Only the lead talks to the owner. A lane brings its question to the lead.
 5. A lane does its own ticket only; other work goes on its card.
@@ -28,8 +30,7 @@ worktree; its pull request body is its card. Design: `docs/specs/lanes.md`.
 | `status` | the recorded lead, each lane's state and pull request, owner questions; last line says what is ready |
 | `fix <id> "<what>"` | continues a finished lane's session with your words |
 | `restart <id> [--model <m>]` | stops the lane's session and starts a fresh one on the same worktree and branch |
-| `takeover` | records this session as the lead; any earlier lead is retired; clears `lead-off` |
-| `lead-off` | the owner is stopping the lead on purpose: nothing restarts it until the next `takeover` |
+| `takeover` | records this session and its name as the lead; any earlier lead is retired |
 | `done <id> [--dropped]` | after its PR merged (or to drop it): removes the worktree, files the task |
 
 If `.llm-orchestrator.json` sets `roles.writer.model`, pass it as `--model`. Questions for the owner go in
@@ -43,11 +44,14 @@ names a project script, `start` and `restart` take the lane's account from its
 
 ## Loop
 
-1. A fresh lead starts here; there is no handoff file. Look in
-   `claude agents --json --all` for another session named `lead`, then run
-   `orch-lane.sh takeover`, then `orch-lane.sh status`. If `status` ever says
-   you are not the recorded lead, a newer lead took over: stop acting on lane
-   messages, start and land nothing, and tell the owner once.
+1. Start with `orch-lane.sh status`; there is no handoff file and nothing to
+   set up. Your first `add` or `start` records you as the lead unless another
+   lead is still running; the script decides that, and refuses you if one is.
+   Then run `orch-lane.sh takeover` only when the owner asked you to carry on
+   the lanes; otherwise leave them to that lead.
+   If `status` later says you are not the recorded lead, a newer lead took
+   over: stop acting on lane messages, start and land nothing, and tell the
+   owner once.
 2. Start every task on the `ready and unassigned:` line unless you have a
    written reason to hold it. No fixed number of lanes.
 3. After each start, `SendMessage` to `lane-<id>` asking to be notified when
@@ -60,8 +64,8 @@ names a project script, `start` and `restart` take the lane's account from its
      `orch-lane.sh done <id>`. Land only `READY` cards.
    - A question for the owner: ask it in full and add it to `owner.md`.
    - Something wrong: `orch-lane.sh fix <id> "<what to change>"`.
-5. `BLOCKED, no PR` by message: the question came in the message; put it to
-   the owner, then `fix <id> "<the answer>"`.
+5. A lane's question (`asks:` in `status`; its message only wakes you): put
+   it to the owner, then `fix <id> "<the answer>"`.
 6. A lane `done` with a draft or no pull request and no message stopped early:
    `fix <id> "continue; write your card when done"`. `failed` or `stopped`:
    `fix <id> "continue"`. A `working` or `blocked` lane takes words by
@@ -72,21 +76,20 @@ names a project script, `start` and `restart` take the lane's account from its
    `orch-lane.sh restart <id>` that `status` prints when one is.
 8. After a reboot, restart dead lanes one per command.
 
-## Starting the lead
+## The lead
 
-Messages between sessions in different permission modes can be held, so the
-lead's settings put it in the lanes' auto mode, accepting their messages:
+No start command: the owner opens `claude` in the project, and the session
+that starts using lanes is the lead. Lanes send their messages to its recorded
+name. A lead in bypass-permissions mode would hold those messages; use
+default, acceptEdits or auto.
 
-```
-claude --name lead --settings "$(<plugin>/scripts/orch-lane.sh lead-settings)"
-```
+The plugin's `StopFailure` hook watches the lead. At its usage limit, a new
+lead starts on the next account if one is offered. On any other API error
+nothing is stopped or restarted: the owner is told, and the lead carries on at
+the next lane message or anything he types. A lane handing in or asking starts
+a new lead if the recorded one is no longer running. The owner gets a notification each time. A restarted
+lead is a background session named `lead`: open it with `claude agents`, then
+attach, or open `claude` and say to carry on.
 
-Those settings also restart a stalled lead. At its usage limit, a new lead
-starts on the next account; on any other failure the same session is resumed
-once, then replaced. A lane handing in starts a new lead if the recorded one
-is gone. The owner gets a notification each time. A restarted lead is a
-background session: open it with `claude agents`, then attach.
-
-Then: "Use the lanes skill; add these tickets and start what is ready." If a
-lane's message never arrives, `status` still shows its pull request as handed
-in.
+If a lane's message never arrives, `status` still shows its pull request as
+handed in.

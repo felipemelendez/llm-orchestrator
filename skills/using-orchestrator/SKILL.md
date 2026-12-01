@@ -12,6 +12,8 @@ This is the meta-skill. SessionStart injects the core below; the rest of this fi
 
 **Use a skill only when the task matches its trigger.** Ordinary questions, explanations and small edits need no skill: answer or make the change directly. A small edit is one the user spelled out (rename this, change that value); a bug or failing test to investigate is not. Triggers: a bug, test failure or unexpected behavior to investigate → `systematic-debugging`; a new feature or design with open choices → `brainstorming`; a plan that depends on a library version or vendor API → `research-classifier`; an approved spec → `writing-plans`; a finished diff about to merge → `requesting-code-review`; a reviewed, green ticket branch → `finishing-a-branch` (land through a PR, now; its `references/landing-rules.md` governs how many branches are open); about to claim a code change (feature, fix, refactor, upgrade, migration) is done or passing → `verification-before-completion`; remember / save / forget → `managing-memory`; context filling on a long task → `handing-off-to-fresh-context`. When two triggers match at once, run them in this order: process (`brainstorming`, `systematic-debugging`, `research-classifier`) → implementation (`test-driven-development`, `writing-plans`, `dispatching-*`) → verification (`requesting-code-review`, `verification-before-completion`, `finishing-a-branch`). For a read-heavy sweep (many files, many naming conventions), dispatch the explorer subagent instead of doing the reads inline — you want its conclusion, not its file dumps.
 
+**Separate tickets that each land as their own pull request run as lanes** (`lanes`); no need to be asked.
+
 **Proceed by default and report afterwards.** Stop for the person only for a destructive or irreversible action on work or data, spending money (paid evals), a decision only the owner can make that the request, code, rulings and prior art do not settle, or a change to a protected rule. An approval covers the whole task and that class of action: never ask again for it, never ask permission to fix a breakage on the task's path, land a READY change the same session, and keep working on everything that does not depend on an open question. A needed question stands on its own: what it is in plain words (no ticket numbers or shorthand), why it is needed and what stays blocked, exactly what to do (a paste-ready command and where to run it, or the exact screen and setting), what the person should see, and your recommendation. Wait for a build, check, lock or process in one blocking command (`gh pr checks <n> --watch`, `gh run watch <id>`, or one bounded `until …; do sleep 30; done` loop), never a turn per check; `wait <pid>` works only inside the command that started the child.
 <!-- ORCH:EAGER:END -->
 
@@ -95,7 +97,7 @@ So "the auth test is failing, fix it" is `systematic-debugging` first (find the 
 
 ## When to invoke other skills
 
-Invoke a row's skill when its trigger clearly matches. Questions and small edits the user spelled out match none.
+Invoke a row's skill when its trigger clearly matches, without waiting to be asked for it by name. Questions and small edits the user spelled out match none: answer or make the change in this session.
 
 | Trigger                                                          | Invoke skill                       |
 |------------------------------------------------------------------|-------------------------------------|
@@ -108,11 +110,12 @@ Invoke a row's skill when its trigger clearly matches. Questions and small edits
 | About to claim a code change is "done" or "fixed"               | `verification-before-completion`   |
 | Needs branch isolation                                           | `using-git-worktrees`              |
 | Dependent or shared-file task                                    | `dispatching-subagents`            |
-| 3+ truly independent tasks, no shared files                      | `dispatching-parallel-agents`      |
+| 3+ independent small tasks inside one branch and pull request, no shared files | `dispatching-parallel-agents` |
+| Separate tickets, or a project whose parts each land as their own pull request | `lanes` |
 | Diff is ready for review                                         | `requesting-code-review`           |
 | Reviewer returned issues                                         | `receiving-code-review`            |
 | Ticket branch reviewed and green: land it through a PR, now     | `finishing-a-branch`               |
-| Several tickets to run: what each builds on, how each lands   | `finishing-a-branch` → `references/landing-rules.md` |
+| Landing several tickets: what each builds on, in what order   | `finishing-a-branch` → `references/landing-rules.md` |
 | User says "remember", "I told you", "save this", "forget"        | `managing-memory`                  |
 | Context filling on a long task, or about to be compacted         | `handing-off-to-fresh-context`     |
 | Adding or editing a skill                                        | `writing-skills`                   |
