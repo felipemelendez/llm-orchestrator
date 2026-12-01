@@ -12,7 +12,8 @@
 #                        partitioned file ownership" + exclusive file list →
 #                        the file list is the ownership boundary
 #   solo main checkout   envelope says the writer is alone on the main checkout
-#   none declared        fail closed (BLOCKED)
+#   none declared        no sibling named → work in the starting checkout and
+#                        say so in the Status block; sibling named → BLOCKED
 #
 # This test pins that contract across every surface that carries it (agent
 # definition, envelope template, both dispatching skills, the dispatch command).
@@ -51,7 +52,11 @@ has "$IMPL" 'changes under you' \
 has "$IMPL" 'hold-marker' \
   && ok "shared mode bans improvised locks and hold-markers" || fail "implementer hold-marker ban" "missing 'hold-marker'"
 has "$IMPL" 'isolated worktree path or an explicit shared-checkout declaration' \
-  && ok "no mode declared → BLOCKED (fail closed)" || fail "implementer fail-closed Need" "missing the none-declared Need: line"
+  && ok "sibling named, no mode → BLOCKED (fail closed)" || fail "implementer fail-closed Need" "missing the Need: line"
+has "$IMPL" 'Nothing declared, no sibling writer named' && has "$IMPL" 'Isolation: none declared — worked in' \
+  && ok "nothing declared, no sibling → works where it was started and reports it" || fail "implementer solo default" "missing the none-declared default or its Status line"
+grep -qF 'None of the above declared' "$IMPL" \
+  && fail "implementer old refusal gone" "the unconditional 'None of the above declared' refusal is back" || ok "no unconditional refusal when nothing is declared"
 
 printf '\n%s== envelope template mirrors the contract ==%s\n' "$DIM" "$RESET"
 has "$TMPL" 'Worktree mode' && has "$TMPL" 'Shared-checkout mode' \
@@ -63,7 +68,15 @@ grep -qiF 'no lock of any kind' "$TMPL" \
 has "$TMPL" 'hold-marker' \
   && ok "template bans improvised hold-markers" || fail "template hold-marker ban" "missing 'hold-marker'"
 has "$TMPL" 'isolated worktree path or an explicit shared-checkout declaration' \
-  && ok "template: no mode declared → BLOCKED" || fail "template fail-closed Need" "missing the Need: line"
+  && ok "template: sibling named, no mode → BLOCKED" || fail "template fail-closed Need" "missing the Need: line"
+has "$TMPL" 'Isolation: none declared — worked in' && ! grep -qF 'None of the above declared' "$TMPL" \
+  && ok "template: nothing declared, no sibling → works where it was started and reports it" || fail "template solo default" "missing the default, or the old unconditional refusal is back"
+has "$SEQ" 'works in the checkout it was started in' \
+  && ok "dispatching-subagents states the default" || fail "sequential default" "missing 'works in the checkout it was started in'"
+
+RO='A parallel read-only task (an explorer, a researcher, a reviewer) is not a writer'
+has "$IMPL" "$RO" && has "$TMPL" "$RO" && ! grep -qF 'or parallel task' "$IMPL" "$TMPL" \
+  && ok "a parallel read-only task does not block, in agent and template alike" || fail "read-only sibling wording" "agent and template must both say a read-only parallel task is not a writer, and neither may block on 'parallel task'"
 
 printf '\n%s== controller skills declare the mode ==%s\n' "$DIM" "$RESET"
 has "$PAR" "$MODE_DECL" \
@@ -79,7 +92,7 @@ has "$PAR" 'hold-marker' \
 has "$DSP" "$MODE_DECL" \
   && ok "dispatch command carries the declaration string (mode reachable from /dispatch)" || fail "dispatch declaration string" "missing '$MODE_DECL' in $DSP"
 has "$SEQ" "$MAIN_DECL" && has "$TMPL" "$MAIN_DECL" \
-  && ok "solo main-checkout literal is identical in dispatch skill and template" || fail "main-checkout literal drift" "expected '$MAIN_DECL' in both $SEQ and $TMPL — a bare 'main checkout' envelope reads as fail-closed"
+  && ok "solo main-checkout literal is identical in dispatch skill and template" || fail "main-checkout literal drift" "expected '$MAIN_DECL' in both $SEQ and $TMPL — the two must name the solo mode the same way"
 
 printf '\n'
 if (( FAIL == 0 )); then

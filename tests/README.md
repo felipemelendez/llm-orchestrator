@@ -9,7 +9,7 @@ Before any commit:
 It discovers the suites, prints one line per suite, dumps the tail of anything that failed,
 and exits non-zero with the names. Suites are **discovered, not listed**: CI used to
 enumerate them by hand and the list drifted until eight of the 31 suites that existed — the
-writer isolation modes, the retry cap, telemetry, detect, hook latency, and all three handoff
+writer isolation modes, detect, hook latency, and all three handoff
 suites — were never run by CI at all, while CI reported green. Any deliberate exclusion
 lives in `SKIP` inside the runner with a reason, and prints on every run.
 
@@ -82,7 +82,7 @@ Six sections:
    - UserPromptSubmit → valid JSON, reminder mentions the protocol
    - PreToolUse guard → blocks `--no-verify` (exit 2), allows clean commits (exit 0)
    - SubagentStop → accepts both markdown and JSONL transcripts with a `Status:` block, warns (exit 0) when missing
-   - Stop hook → prunes `memory/.trash/` older than retention
+   - SessionStart → prunes `memory/.trash/` older than retention on `startup` only, never in a dry run; the Stop hook does not
 3. **Portable lock** — sources `scripts/lib/orch-lock.sh`, runs 10 concurrent writers, expects 10 lines; tests `append_line` for shell-injection safety. The writers get a long lock wait, so a busy machine slows the check instead of failing it.
 4. **Classifier** — runs the `/remember` section classifier on 10 canonical facts (`pnpm not npm` → Conventions; `Sara owns auth` → People; `we picked tRPC over GraphQL` → Decisions; etc.). Each fact must land in the expected section.
 5. **--copy install** — runs `install.sh --copy` against a fresh git project, verifies every required file landed (`scripts/lib/orch-lock.sh`, `settings.json`, `output-styles/`, `concise-agent-protocol.md`, etc.), checks the generated `settings.json` is valid JSON, checks `hooks.json` paths are absolute, re-runs SessionStart from the copied install.
@@ -140,7 +140,7 @@ one exits non-zero on failure.
 | `test-guard-no-verify.sh`, `test-destructive-git-guard.sh` | the two PreToolUse guards — both fail-open and false-positive directions |
 | `test-worktree-materialize.sh`, `test-worktree-integrate.sh`, `test-writer-isolation-modes.sh` | worktree lifecycle and the writer-isolation mode contract |
 | `test-research-classifier.sh`, `test-research-brief.sh` | the classifier's curated examples, the brief contract and research-cache pruning |
-| `test-detect.sh`, `test-lib-resolution.sh`, `test-telemetry.sh`, `test-retry-cap.sh`, `test-hook-latency.sh` | toolchain detection, lib lookup, opt-in telemetry, retry breaker, per-hook latency budget |
+| `test-detect.sh`, `test-lib-resolution.sh`, `test-hook-latency.sh` | toolchain detection, lib lookup, per-hook latency budget |
 | `test-eval-cases.sh` | every `claude plugin eval` case matches the case schema, fails on its bare scaffold, and passes on its reference solution |
 | `test-review-compare.sh` | every planted review defect fails its held-out check but passes the committed tests, the comparison scores replies with the review script's own parsers, and the scorer counts a dry run with fake reviewers correctly |
 | `handoff/smoke-handoff.sh`, `handoff/test-precompact.sh`, `handoff/test-token-floor.sh` | handoff artifact lifecycle, pre-compaction capture, token floor |

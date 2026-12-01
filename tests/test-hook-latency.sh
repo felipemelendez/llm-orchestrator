@@ -58,7 +58,6 @@ TRANSCRIPT="$TMP/transcript.jsonl"
 BIG=$(perl -e 'print "add a Stripe webhook handler with the stripe library and openssl ", "x"x4800')
 PROMPT_EVENT="$TMP/prompt.json"; printf '{"prompt":"%s"}' "$BIG" > "$PROMPT_EVENT"
 TRANSCRIPT_EVENT="$TMP/te.json"; printf '{"transcript_path":"%s","source":"startup"}' "$TRANSCRIPT" > "$TRANSCRIPT_EVENT"
-SKILL_EVENT="$TMP/sk.json"; printf '{"tool_name":"Skill","tool_input":{"skill":"llm-orchestrator:brainstorming"}}' > "$SKILL_EVENT"
 BASH_EVENT="$TMP/bash.json"; printf '{"tool_name":"Bash","tool_input":{"command":"git status"}}' > "$BASH_EVENT"
 START_EVENT="$TMP/start.json"; printf '{"source":"startup"}' > "$START_EVENT"
 
@@ -151,10 +150,8 @@ disk_refused() {  # <label> <python expression for the command>
 disk_refused "the incident" "'cd \$TMPDIR && rm -rf pr && mkdir pr && cp -R \"\$OLDPWD\"/. .'"
 disk_refused "96,000 characters of copies" "' && '.join('cp -R a%d b%d' % (i, i) for i in range(4700)) + ' && cp -R . ./sub'"
 disk_refused "a 1.5 MB line" "'printf %s ' + 'a' * 1500000 + '; mkdir /tmp/claude-%d/pr' % os.getuid()"
-check_latency "skill-telemetry.sh"          "$SKILL_EVENT"
 check_latency "subagent-stop.sh"            "$TRANSCRIPT_EVENT"
 check_latency "orch-verify-gate.sh"         "$TRANSCRIPT_EVENT"
-ORCH_RETRY_CAP=1 check_latency "orch-retry-cap.sh" "$TRANSCRIPT_EVENT"
 check_latency "orch-stop.sh"                "$TRANSCRIPT_EVENT"
 # The lanes StopFailure hook runs in every session. Timed on the path nearly
 # all of them take: a git repository with no lanes ledger, so it exits after
