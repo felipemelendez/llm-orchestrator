@@ -143,7 +143,8 @@ for phrase in 'gh pr merge <n> --merge' 'gh pr merge <n> --auto --merge' 'says `
               'needs the owner' 'merge-base --is-ancestor' 'a supplied option always wins' 'headRefOid' 'Option 1, by' \
               'push first' 'gh pr ready <n>' 'no other ticket builds on it' 'gh run list --branch <main> --limit 1' \
               'without waiting' 'CI ran on the pull request only' 'Never write a CI result' 'release the claim' \
-              'A branch checked out in the main checkout stays' 'do not switch branches there'; do
+              'A branch checked out in the main checkout stays' 'do not switch branches there' \
+              'gh pr checks <n> --watch' 'branches/<main>/protection` lists them' 'unrequired, `--auto` merges at once'; do
   case "$SHORT" in *"$phrase"*) ok "short path: $phrase" ;; *) fail "short path: $phrase" "not in the short path of $f" ;; esac
 done
 grep -qE 'run the full suite there|full suite on `<main>` included' "$ROOT/$f" \
