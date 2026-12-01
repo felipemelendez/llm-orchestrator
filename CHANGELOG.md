@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Removed: `skills/cadence/scripts/cadence-ruling.sh`.** The old rule-change
+  command had its last run on 2026-11-30, when the rule seal was removed from
+  the four projects that had it. Rules change when the person says so in chat.
+
 ## [0.23.0] - 2026-11-30 — plain claude start, rules change in chat, less machinery
 
 - **Lanes: accounts need no setup.** With `ORCH_LANE_ENV` unset, a lane or
