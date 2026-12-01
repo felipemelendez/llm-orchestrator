@@ -187,7 +187,8 @@ findings (rejected: a disposition reuses the landing path R22 already built).
   small pull requests produce that without counting.
 - **Unreproduced serious findings do not block landing.** The prover's
   experiment is the test; a worry without a failing command is a follow-up.
-  Catastrophic and unranked findings still reach the person.
+  Catastrophic findings, and security, privacy or data-integrity ones, still
+  reach the person; an unranked one is handled as serious.
 - **The review loop is bounded by progress, not by a count.** A round that
   finds and fixes reproduced defects continues; a round with no new reproduced
   finding stalls and is adjudicated; a landing never happens over a reproduced

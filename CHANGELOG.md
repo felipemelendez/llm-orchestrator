@@ -136,6 +136,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   before: unmerged work, main, master and the default branch themselves, a
   branch merged only into a local main, a branch with commits made after the
   merge, a second command beside it, `cd` or `git -C`, a failing or slow `gh`, no python3.
+- **Review: the runner counts rounds and names the round bound.**
+  `orch-review.py` links the runs of one change by project id and branch and
+  keeps, under the state home in `review-rounds/`, how many finished
+  `NOT-READY` since the last passing verdict (`INCOMPLETE` does not count; a
+  detached HEAD is not counted). `run`, `wait` and `findings` print
+  `round: N`, and from round 3 a `round_bound` message: no third patch, take
+  the prior-art approach or the reviewer's simplest alternative, or report the
+  change as blocked. It informs and never refuses. `run --new-change` resets
+  the count for a branch reused for different work.
+- **Review: an unranked finding no longer stops for the owner.** `record`
+  accepts `dropped` for an unranked finding on the agent's own word, as for a
+  serious one; only a catastrophic, security, privacy or data-integrity
+  finding still needs `"person_approved": true`.
 
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 

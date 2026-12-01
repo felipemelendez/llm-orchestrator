@@ -164,8 +164,9 @@ is no pull request yet.
    `references/realistic-findings.md`). A security, privacy or
    data-integrity finding is deferred only when the person says so
    (`"person_approved": true`); not reproducing it does not disprove it. A
-   reproduced finding showed the bug: it is fixed. Catastrophic and unranked
-   findings reach the person. Mild findings are fixed in the next fix wave
+   reproduced finding showed the bug: it is fixed. Catastrophic findings, and
+   security, privacy or data-integrity ones, reach the person; an unranked one
+   is handled as serious. Mild findings are fixed in the next fix wave
    or recorded with a reason. A `BLOCKED` with one specific question is a
    good outcome at any step; a READY or PASS that is not true is the worst.
 
