@@ -26,7 +26,7 @@ other skills and hooks stay in Claude Code.
 ## Install
 
 1. Clone this repository into a folder you will keep, and add it to Codex as a
-   plugin. This installs the two skills and the three hooks.
+   plugin. This installs the two skills and the two hooks.
 
    ```sh
    git clone https://github.com/felipemelendez/llm-orchestrator.git

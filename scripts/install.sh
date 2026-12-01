@@ -475,7 +475,9 @@ case "${cmd}" in
           rm -f "${old_skill}/${f}" 2>/dev/null || failed="${failed} ${f}"
         fi
       done < <(cd "${ROOT}/skills/cadence" && find . -type f | sed 's|^\./||'; \
-               echo scripts/lib/orch-task-resources.py; echo .orch-installed)
+               echo scripts/lib/orch-task-resources.py; echo .orch-installed; \
+               echo references/commit-msg; echo scripts/orch-cadence-check.sh; \
+               echo scripts/cadence-ruling.sh)
       find "${old_skill}" -depth -type d -empty -exec rmdir {} \; 2>/dev/null || true
       if [[ -n "${failed}" ]]; then
         echo "error: these files of the skill copy in ${skills_dest} could not be deleted:${failed}. Delete them by hand, or Codex lists the cadence skill twice." >&2

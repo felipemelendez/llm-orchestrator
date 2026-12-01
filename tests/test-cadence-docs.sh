@@ -57,10 +57,12 @@ printf '\n== The removed rule seal is not described as live ==\n'
 SEAL_RE='cadence-ruling|ORCH_CADENCE_UNLOCK|orch-cadence-stop|ORCH_STRICT_CADENCE_LOCK|--commit-msg <|--audit|check\.sh --lock|lock_extra|codex-cadence-adapter'
 SEAL=$(grep -rInE -- "$SEAL_RE" "$ROOT/skills" "$ROOT/scripts" "$ROOT/commands" "$ROOT/agents" \
          "$ROOT/templates" "$ROOT/output-styles" "$ROOT/hooks" "$ROOT/README.md" "$ROOT/ARCHITECTURE.md" \
-         "$ROOT/docs/cadence.md" "$ROOT/docs/install.md" "$ROOT/docs/codex.md" 2>/dev/null \
+         "$ROOT/docs/install.md" "$ROOT/docs/codex.md" "$ROOT/docs/cadence-evidence.md" \
+         "$ROOT/tests/README.md" 2>/dev/null \
        | grep -v 'skills/cadence/scripts/cadence-init.sh' \
        | grep -v 'skills/cadence/scripts/cadence-ruling.sh' \
-       | grep -v 'scripts/lib/codex-old-hooks.py')
+       | grep -v 'scripts/lib/codex-old-hooks.py' \
+       | grep -v 'scripts/install.sh:.*echo scripts/')
 [ -z "$SEAL" ] && ok "no shipped text describes the seal as live" \
   || fail "seal text" "still written in: $(printf '%s\n' "$SEAL" | cut -d: -f1,2 | tr '\n' ' ')"
 for f in skills/cadence/scripts/orch-cadence-check.sh skills/cadence/references/commit-msg \
@@ -69,8 +71,35 @@ for f in skills/cadence/scripts/orch-cadence-check.sh skills/cadence/references/
 done
 grep -qF 'orch-cadence-stop' "$ROOT/hooks/hooks.json" && fail "hooks.json" "still wires the end-of-turn lock check" \
   || ok "hooks.json wires no end-of-turn lock check"
-has "$INSTALL" "LOCK.sha256" && has "$INSTALL" "cadence-init" \
-  && ok "docs/cadence.md says how an old seal is removed" || fail "old seal note" "docs/cadence.md does not say how a project with the old seal gets rid of it"
+# docs/cadence.md may name the seal's pieces only under its old-seal heading.
+OLD_HEAD='## If your project has the old rule seal'
+has "$INSTALL" "$OLD_HEAD" && ok "docs/cadence.md has the old-seal section" || fail "old seal section" "docs/cadence.md has no \"$OLD_HEAD\""
+ABOVE=$(awk -v h="$OLD_HEAD" 'index($0, h) == 1 { exit } { print }' "$INSTALL" | grep -nE -- "$SEAL_RE|LOCK\.sha256|\.githooks|deny rule")
+[ -z "$ABOVE" ] && ok "docs/cadence.md describes no seal piece outside that section" \
+  || fail "docs/cadence.md seal text" "$ABOVE"
+for n in "--audit" "orch-cadence-stop.sh" "LOCK.sha256"; do
+  awk -v h="$OLD_HEAD" 'index($0, h) == 1 { f = 1 } f' "$INSTALL" | grep -qF -- "$n" \
+    && ok "the old-seal section names $n" || fail "old-seal section: $n" "an owner removing the seal is not told about it"
+done
+has "$ROOT/CHANGELOG.md" "orch-cadence-check.sh --audit HEAD" && ok "the CHANGELOG upgrade note names the old CI step" \
+  || fail "CHANGELOG upgrade note" "it does not name the old CI step"
+
+# Claims, not script names: prose that describes a removed piece as live. Each
+# of these was once left behind in shipped text.
+CLAIM_RE='lock, git layer|laws, lock|three Codex hooks|the three hooks|three of them on Codex|file guard|the adapter|lock.s two layers|commit-msg hook|recorded lock|rules change only by a numbered ruling|[Oo]nly (the owner|Ana) changes this file|pastes it here|re-lock|own terminal'
+CLAIMS=$(grep -rInE -- "$CLAIM_RE" "$ROOT/skills" "$ROOT/scripts" "$ROOT/commands" "$ROOT/agents" \
+           "$ROOT/templates" "$ROOT/output-styles" "$ROOT/hooks" "$ROOT/README.md" "$ROOT/ARCHITECTURE.md" \
+           "$ROOT/docs/install.md" "$ROOT/docs/codex.md" "$ROOT/docs/cadence-evidence.md" \
+           "$ROOT/tests/README.md" "$ROOT/tests/evals/cases" 2>/dev/null \
+         | grep -v 'skills/cadence/scripts/cadence-ruling.sh' \
+         | grep -v 'scripts/install.sh.*commit-msg' )
+[ -z "$CLAIMS" ] && ok "no shipped text claims a removed piece is live" \
+  || fail "removed-piece claims" "$(printf '%s\n' "$CLAIMS" | cut -c1-160)"
+# The test index lists only suites that exist.
+for t in $(grep -oE '`test-[a-z0-9-]+\.(sh|py)`' "$ROOT/tests/README.md" | tr -d '`' | sort -u); do
+  [ -f "$ROOT/tests/$t" ] || [ -f "$ROOT/tests/handoff/$t" ] || fail "tests/README.md" "indexes $t, which does not exist"
+done
+ok "tests/README.md was scanned for suites that do not exist"
 
 printf '\n== The signals that force Full ==\n'
 for s in "hard to undo" "cannot be reversed" "concurrency" "shared state" "retries with side effects" \

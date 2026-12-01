@@ -86,7 +86,7 @@ every entry, with absolute paths, for you to copy under `"hooks"`.
 
 The skills, commands and agent prompts are plain Markdown, so other tools can
 read them: copy `skills/`, `commands/` and `templates/` into the tool's config
-folder. The hooks work only on Claude Code, and three of them on Codex.
+folder. The hooks work only on Claude Code, and two of them on Codex.
 
 ## Settings
 

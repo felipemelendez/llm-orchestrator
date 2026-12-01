@@ -26,12 +26,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
   first, the Simple/Standard/Full paths, the review rules, the marked block,
   and `cadence-init`. The session still opens with
   `cadence: LAWS.md (ruling <N>)` or the configuration error.
-- **Projects with the old seal.** Running `/llm-orchestrator:cadence-init`
-  again removes what the old init installed (`LOCK.sha256`, its two files in
-  `.githooks/`, its deny rules). It leaves other hooks and settings alone, keeps
-  a marked block that differs from the current one and says so, never runs `git config`, and
-  prints `git config --unset core.hooksPath` when the hooks folder is gone.
-  Nothing migrates a project unless that command is run.
+- **Projects with the old seal.** Nothing in the plugin removes it. While
+  `docs/llm-orchestrator/LOCK.sha256` exists, session start and `cadence-init`
+  print one line saying the seal is still there and naming the command the
+  owner runs once to remove it; until then rule changes wait.
+- **Upgrade note.** A project that added the old CI step running
+  `.githooks/orch-cadence-check.sh --audit HEAD`, or copied the end-of-turn
+  cadence hook (`orch-cadence-stop.sh`) into its own settings by hand, removes
+  those lines when it removes the seal. `install.sh --codex` also removes the
+  seal's files from an old skill copy.
 
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 

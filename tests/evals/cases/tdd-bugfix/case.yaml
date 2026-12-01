@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
   "name": "tdd-bugfix",
-  "description": "The TDD + verification gates are the plugin's costliest behavioural bet. arXiv:2603.17973 found procedural TDD instructions raised regressions on a 30B model; arXiv:2605.26731 found reasoning-tier models score best under a strict harness. This case measures what is actually detectable at this scale: solve rate against a held-out execution check, regression on a sentinel that already passed, and cost per solved task. The reply headers apply only in a cadence-enabled project, so the setup enables a proportional cadence with a minimal LAWS.md and a recorded lock, and the evidence line is the proportional 'Verification:' line.",
+  "description": "The TDD + verification gates are the plugin's costliest behavioural bet. arXiv:2603.17973 found procedural TDD instructions raised regressions on a 30B model; arXiv:2605.26731 found reasoning-tier models score best under a strict harness. This case measures what is actually detectable at this scale: solve rate against a held-out execution check, regression on a sentinel that already passed, and cost per solved task. The reply headers apply only in a cadence-enabled project, so the setup enables a proportional cadence with a minimal LAWS.md, and the evidence line is the proportional 'Verification:' line.",
   "tags": [
     "tdd-bugfix"
   ],

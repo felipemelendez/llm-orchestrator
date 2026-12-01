@@ -136,7 +136,6 @@ one exits non-zero on failure.
 | `test-protocol-hooks.sh`, `test-protocol-drift.sh` | reply shapes, Status blocks, single-sourcing of the per-turn reminder |
 | `test-verify-gate.sh` | what the Stop completion check warns about, and the prose it must stay out of |
 | `test-codex-verify-gate.sh` | the Codex twin: the same question asked of a Codex rollout, answered to the agent once and never to the person |
-| `test-codex-adapter.sh` | the Codex file guard |
 | `test-install-global.sh` | `--global` and `--codex` under a temporary HOME: the block, the removal of what an earlier `--codex` wrote, the plugin's Stop command run for real, and (with `CODEX_BIN` set) a real plugin install listed by Codex |
 | `test-guard-no-verify.sh`, `test-destructive-git-guard.sh` | the two PreToolUse guards — both fail-open and false-positive directions |
 | `test-worktree-materialize.sh`, `test-worktree-integrate.sh`, `test-writer-isolation-modes.sh` | worktree lifecycle and the writer-isolation mode contract |

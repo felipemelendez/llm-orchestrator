@@ -264,6 +264,10 @@ old_install() {  # old_install <home> [<extra hooks json>]
   cp -R "$ROOT/skills/cadence" "$h/.agents/skills/cadence"
   mkdir -p "$h/.agents/skills/cadence/scripts/lib"
   cp "$ROOT/scripts/lib/orch-task-resources.py" "$h/.agents/skills/cadence/scripts/lib/"
+  # The seal files an older release copied; today's tree no longer has them, and
+  # the cleanup must still take them or the copy survives and is listed twice.
+  printf 'old\n' > "$h/.agents/skills/cadence/references/commit-msg"
+  printf 'old\n' > "$h/.agents/skills/cadence/scripts/orch-cadence-check.sh"
   printf 'written by llm-orchestrator install.sh --codex — safe to delete\n' > "$h/.agents/skills/cadence/.orch-installed"
   python3 - "$h/.codex/hooks.json" "$ROOT" "$extra" <<'PY'
 import json, shlex, sys

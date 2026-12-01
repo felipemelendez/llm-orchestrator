@@ -59,12 +59,14 @@ ran in your own terminal to apply each change. In a month of use it caught
 nothing real, refused 46 honest commits, and needed the command run 77 times.
 It was removed.
 
-Run `/llm-orchestrator:cadence-init` again in such a project. It removes the
-fingerprint file, the two hook files it wrote, and its deny rules, and leaves
-everything else. Then ask the assistant to update the marked block and any
-`LAWS.md` text that still describes the seal; that is a rule change, recorded
-as a ruling. If the hooks
-folder is then gone it prints the one line that un-routes it
-(`git config --unset core.hooksPath`), which it never runs for you.
+Nothing in the plugin removes an old seal from a project. While
+`docs/llm-orchestrator/LOCK.sha256` is still there, the session-start line and
+`cadence-init` say so in one line, name the command the owner runs once to
+remove it, and rule changes wait until he has.
+
+When you remove the seal, also remove two things you may have added by hand:
+a CI step that runs `.githooks/orch-cadence-check.sh --audit HEAD`, and, in a
+`--copy` install, an end-of-turn hook entry for `orch-cadence-stop.sh` in your
+own `.claude/settings.json`. Both point at scripts that no longer exist.
 
 The hooks find the project from the folder the session started in.

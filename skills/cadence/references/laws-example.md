@@ -11,7 +11,7 @@ This file is the project's rulebook. It holds rules, not status: what we are
 making, what we promise, what counts as harm, and the decisions already made.
 Current work and open questions go in the conversation or a handoff, not here.
 If an assistant thinks a rule is wrong, it says so in its handoff and keeps
-following the rule. Only Ana changes this file.
+following the rule.
 
 An assistant changes a rule (this file, `cadence.json`, the marked block in
 `CLAUDE.md`/`AGENTS.md`) only when Ana asks for that change in the

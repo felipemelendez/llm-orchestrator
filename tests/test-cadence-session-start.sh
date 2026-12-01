@@ -179,24 +179,38 @@ run_hook "$HOOK" "$PLAIN" "$STARTUP" CLAUDE_PLUGIN_ROOT="$EMPTY_ROOT" >/dev/null
   || fail "an empty meta body outside cadence mode still prints nothing" "printed: $(head -c 120 "$OUT")"
 
 # =============================================================================
-printf '%s== no lock is read or reported ==%s\n' "$DIM" "$RESET"
+printf '%s== an old seal is named by a file test, never read ==%s\n' "$DIM" "$RESET"
 # =============================================================================
-# The rule seal was removed: an old manifest or hook copy left in a project
-# changes nothing about the line, and no snapshot is written for a stop hook.
+# The rule seal was removed from the plugin. A project whose owner has not yet
+# removed his gets one extra line naming the command, and is told rule changes
+# wait; the manifest's content is never read, and no snapshot is written.
 rm -rf "$ORCH_HOME/state"
-mkdir -p "$PROJ/.githooks"
-printf 'deadbeef  docs/llm-orchestrator/LAWS.md\n' > "$PROJ/docs/llm-orchestrator/LOCK.sha256"
-printf '#!/bin/sh\n' > "$PROJ/.githooks/orch-cadence-check.sh"
+printf 'garbage that is not a manifest\n' > "$PROJ/docs/llm-orchestrator/LOCK.sha256"
 run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
 C=$(ctx)
-case "$(printf '%s' "$C" | head -1)" in
-  *lock*|*"hook copy"*|*"check script"*) fail "a leftover manifest is not reported" "line: $(printf '%s' "$C" | head -1)" ;;
-  "cadence: LAWS.md (ruling 3) · guards: "*) ok "a leftover manifest is not reported" ;;
-  *) fail "a leftover manifest is not reported" "line: $(printf '%s' "$C" | head -1)" ;;
+case "$(printf '%s' "$C" | sed -n 1p)" in
+  "cadence: LAWS.md (ruling 3) · guards: "*) ok "the cadence line is unchanged by a manifest" ;;
+  *) fail "the cadence line is unchanged by a manifest" "line: $(printf '%s' "$C" | sed -n 1p)" ;;
+esac
+case "$(printf '%s' "$C" | sed -n 2p)" in
+  "cadence: the old rule seal is still here (docs/llm-orchestrator/LOCK.sha256); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"$PROJ\"") ok "line 2 names the seal and the owner's command" ;;
+  *) fail "line 2 names the seal and the owner's command" "line: $(printf '%s' "$C" | sed -n 2p)" ;;
+esac
+case "$(printf '%s' "$C" | sed -n 3p)" in
+  "Until the owner has removed it, rule changes wait: do not edit LAWS.md"*) ok "line 3 says rule changes wait" ;;
+  *) fail "line 3 says rule changes wait" "line: $(printf '%s' "$C" | sed -n 3p)" ;;
+esac
+run_hook "$HOOK" "$PROJ" "$COMPACT" >/dev/null
+case "$(ctx)" in *"the old rule seal is still here"*) ok "the seal line also opens the post-compaction note" ;;
+  *) fail "the seal line also opens the post-compaction note" "missing" ;;
 esac
 ls "$ORCH_HOME"/state/cadence-snapshot.* >/dev/null 2>&1 && fail "no lock snapshot is written" "found one" \
   || ok "no lock snapshot is written"
-rm -rf "$PROJ/.githooks" "$PROJ/docs/llm-orchestrator/LOCK.sha256"
+rm -f "$PROJ/docs/llm-orchestrator/LOCK.sha256"
+run_hook "$HOOK" "$PROJ" "$STARTUP" >/dev/null
+case "$(ctx)" in *"old rule seal"*|*"rule changes wait"*) fail "no seal line without the manifest" "printed" ;;
+  *) ok "no seal line without the manifest" ;;
+esac
 
 BADCFG="$TMP/badcfg"; mkproj "$BADCFG"; mkdir -p "$BADCFG/docs/llm-orchestrator"
 printf '{"enabled": true, "workflow": "legacy"}\n' > "$BADCFG/docs/llm-orchestrator/cadence.json"

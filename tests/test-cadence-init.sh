@@ -11,8 +11,8 @@
 #   - every refusal is a preflight (nothing written);
 #   - no rule seal is installed: no manifest, no deny rules, no git hooks, no
 #     `git config`;
-#   - a project that still has the old seal loses exactly the pieces the old
-#     init installed, and nothing else.
+#   - a project that still has the old seal gets one line naming the owner's
+#     command, and not one byte of the seal changes.
 #
 # Bash 3.2 compatible. Never touches the real HOME; every fixture is a
 # `mktemp -d` repo.
@@ -176,7 +176,6 @@ S="$TMP/stale"; mkrepo "$S"
 BEFORE=$(sha "$S/AGENTS.md"); RC=$(run "$S")
 [[ "$RC" == "0" && "$(sha "$S/AGENTS.md")" == "$BEFORE" ]] && ok "a section that differs is not rewritten" || fail "stale kept" "rc=$RC $(cat "$OUT")"
 has "$OUT" "kept AGENTS.md (its ORCH:LAWS section is not the current block" && ok "the report names the differing section" || fail "stale note" "$(cat "$OUT")"
-has "$OUT" "still describes the lock or the ruling command" && ok "the recipe says the block still describes the seal" || fail "stale recipe" "$(cat "$OUT")"
 C="$TMP/stale-claude"; mkrepo "$C"
 { printf '@AGENTS.md\n\n'; printf '%s\nold\n%s\n' "$SEC_START" "$SEC_END"; } > "$C/CLAUDE.md"
 BEFORE=$(sha "$C/CLAUDE.md"); RC=$(run "$C")
@@ -191,72 +190,142 @@ N="$TMP/nogit"; mkproj "$N"; RC=$(run "$N")
 [[ "$RC" == "0" && -f "$N/docs/llm-orchestrator/cadence.json" ]] && ok "no git, same files" || fail "nogit" "rc=$RC $(cat "$OUT")"
 if has "$OUT" "commit what this run changed"; then fail "nogit recipe" "names a commit"; else ok "no commit step outside a repository"; fi
 
-printf '\n%s== an old rule seal is removed, and only what the old init installed ==%s\n' "$DIM" "$RESET"
-old_seal() { # <root> — what a pre-removal init left behind
-  mkrepo "$1"; mkdir -p "$1/docs/llm-orchestrator" "$1/.githooks" "$1/.claude"
-  printf '# THE LAWS\n\nThis file is what the cadence lock protects (LOCK.sha256).\n`Ruling 1 (2026-01-01, Ana): setup.`\n' > "$1/docs/llm-orchestrator/LAWS.md"
-  printf '{"schema":1,"enabled":true,"workflow":"proportional"}\n' > "$1/docs/llm-orchestrator/cadence.json"
-  printf 'deadbeef  x\n' > "$1/docs/llm-orchestrator/LOCK.sha256"
-  printf '#!/usr/bin/env bash\nbash .githooks/orch-cadence-check.sh --commit-msg "$1"\n' > "$1/.githooks/commit-msg"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$1/.githooks/orch-cadence-check.sh"
-  python3 - "$1/.claude/settings.json" "${2:-}" <<'PY'
-import json, sys
-deny = ["Edit(docs/llm-orchestrator/LAWS.md)", "Edit(docs/llm-orchestrator/cadence.json)",
-        "Edit(docs/llm-orchestrator/LOCK.sha256)", "Edit(.claude/settings.json)",
-        "Edit(.githooks/**)", "Bash(*cadence-" + "ruling.sh*)"]
-d = {"permissions": {"deny": deny}}
-if sys.argv[2] == "own":
-    d["permissions"]["deny"].insert(2, "Read(./.env)")
-    d["env"] = {"KEEP": "1"}
-json.dump(d, open(sys.argv[1], "w"), indent=2)
-PY
-  ( cd "$1" && git config core.hooksPath .githooks )
-}
-O="$TMP/old-own"; old_seal "$O" own
-printf '#!/bin/sh\nexit 0\n' > "$O/.githooks/pre-push"
-RC=$(run "$O" --dry-run)
-[[ "$RC" == "0" && -f "$O/docs/llm-orchestrator/LOCK.sha256" && -f "$O/.githooks/commit-msg" ]] && has "$OUT" "would remove docs/llm-orchestrator/LOCK.sha256" \
-  && ok "--dry-run names the removals and removes nothing" || fail "old dry" "$(cat "$OUT")"
-LAWS_SHA=$(sha "$O/docs/llm-orchestrator/LAWS.md"); RC=$(run "$O")
-[[ "$RC" == "0" ]] && ok "init over an old seal exits 0" || fail "old rc" "rc=$RC $(cat "$OUT")"
-[[ ! -e "$O/docs/llm-orchestrator/LOCK.sha256" && ! -e "$O/.githooks/commit-msg" && ! -e "$O/.githooks/orch-cadence-check.sh" ]] \
-  && ok "the manifest and the two cadence hook files are removed" || fail "old removed" "$(ls -A "$O/.githooks" "$O/docs/llm-orchestrator")"
-[[ -f "$O/.githooks/pre-push" ]] && ok "an unrelated hook stays" || fail "old pre-push" "gone"
-python3 - "$O/.claude/settings.json" <<'PY' && ok "the six cadence deny rules go; the project's own rule and keys stay" || fail "old settings" "$(cat "$O/.claude/settings.json")"
-import json, sys
-d = json.load(open(sys.argv[1]))
-sys.exit(0 if d == {"permissions": {"deny": ["Read(./.env)"]}, "env": {"KEEP": "1"}} else 1)
-PY
-[[ "$(sha "$O/docs/llm-orchestrator/LAWS.md")" == "$LAWS_SHA" ]] && ok "LAWS.md is not rewritten" || fail "old laws" "changed"
-has "$OUT" "still describes the lock or the ruling command" && ok "the recipe says LAWS.md still describes the seal" || fail "old laws note" "$(cat "$OUT")"
-[[ "$(git -C "$O" config core.hooksPath)" == ".githooks" ]] && ok "core.hooksPath is left alone" || fail "old hooksPath" ""
-if has "$OUT" "git config --unset core.hooksPath"; then fail "old unroute" "printed with a hook still living there"; else ok "no un-route line while another hook lives there"; fi
+printf '\n%s== an old rule seal is named in one line and never touched ==%s\n' "$DIM" "$RESET"
+O="$TMP/sealed"; mkrepo "$O"; mkdir -p "$O/docs/llm-orchestrator" "$O/.githooks" "$O/.claude"
+printf 'deadbeef  x\n' > "$O/docs/llm-orchestrator/LOCK.sha256"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$O/.githooks/commit-msg"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$O/.githooks/orch-cadence-check.sh"
+printf '{"permissions":{"deny":["Edit(docs/llm-orchestrator/LAWS.md)","Edit(.githooks/**)"]}}\n' > "$O/.claude/settings.json"
+( cd "$O" && git config core.hooksPath .githooks )
+SEAL_SHA=$( { cat "$O/docs/llm-orchestrator/LOCK.sha256" "$O/.githooks/commit-msg" "$O/.githooks/orch-cadence-check.sh" "$O/.claude/settings.json"; } | shasum -a 256 )
+for mode in --dry-run ""; do
+  # shellcheck disable=SC2086
+  RC=$(run "$O" $mode)
+  [[ "$RC" == "0" ]] && [[ "$(grep -c 'the old rule seal is still here' "$OUT")" == "1" ]] \
+    && has "$OUT" "bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"$O\"" \
+    && ok "a sealed project gets the one line naming the owner's command${mode:+ ($mode)}" || fail "sealed line${mode}" "rc=$RC $(cat "$OUT")"
+done
+NOW_SHA=$( { cat "$O/docs/llm-orchestrator/LOCK.sha256" "$O/.githooks/commit-msg" "$O/.githooks/orch-cadence-check.sh" "$O/.claude/settings.json"; } | shasum -a 256 )
+[[ "$SEAL_SHA" == "$NOW_SHA" ]] && ok "the manifest, both hook files and the settings file are byte-identical" || fail "sealed untouched" "changed"
+[[ "$(git -C "$O" config core.hooksPath)" == ".githooks" && ! -e "$O/.gitignore" ]] && ok "core.hooksPath and .gitignore are untouched" || fail "sealed config" ""
+if grep -qE 'removed|cleaned|hooksPath' "$OUT"; then fail "sealed report" "$(cat "$OUT")"; else ok "the report removes nothing and names no hook routing"; fi
+RC=$(run "$F")
+if has "$OUT" "old rule seal"; then fail "unsealed line" "printed with no LOCK.sha256"; else ok "a project without the manifest gets no seal line"; fi
 
-O2="$TMP/old-only"; old_seal "$O2"
-RC=$(run "$O2")
-[[ ! -e "$O2/.githooks" ]] && ok "an emptied .githooks is removed" || fail "old2 dir" "$(ls -A "$O2/.githooks")"
-[[ ! -e "$O2/.claude/settings.json" ]] && ok "a settings file that held only those rules is removed" || fail "old2 settings" "$(cat "$O2/.claude/settings.json")"
-has "$OUT" "git config --unset core.hooksPath" && [[ "$(git -C "$O2" config core.hooksPath)" == ".githooks" ]] \
-  && ok "the un-route line is printed, never run" || fail "old2 unroute" "$(cat "$OUT")"
-BEFORE=$(tree_sha "$O2"); RC=$(run "$O2")
-[[ "$(tree_sha "$O2")" == "$BEFORE" ]] && ok "a run after the cleanup changes nothing" || fail "old2 again" "$(cat "$OUT")"
+printf '\n%s== CLAUDE.md and AGENTS.md as one file is refused ==%s\n' "$DIM" "$RESET"
+R="$TMP/samelink"; mkrepo "$R"; printf '# one\n' > "$R/AGENTS.md"; ln -s AGENTS.md "$R/CLAUDE.md"
+refused "a CLAUDE.md that links to AGENTS.md is refused" "$R" "it and AGENTS.md are the same file"
+R="$TMP/samehard"; mkrepo "$R"; printf '# one\n' > "$R/AGENTS.md"; ln "$R/AGENTS.md" "$R/CLAUDE.md"
+refused "a CLAUDE.md hard-linked to AGENTS.md is refused" "$R" "it and AGENTS.md are the same file"
 
-O3="$TMP/old-foreign"; old_seal "$O3"
-printf '#!/bin/sh\n# the project'"'"'s own hook\nexit 0\n' > "$O3/.githooks/commit-msg"
-RC=$(run "$O3")
-[[ -f "$O3/.githooks/commit-msg" && ! -e "$O3/.githooks/orch-cadence-check.sh" ]] && ok "a commit-msg hook that is not the cadence's stays" || fail "old3" "$(ls -A "$O3/.githooks")"
+printf '\n%s== a write that cannot succeed is refused, never reported as done ==%s\n' "$DIM" "$RESET"
+if [[ "$(id -u)" != "0" ]]; then
+  W="$TMP/unwritable"; mkrepo "$W"; mkdir -p "$W/docs/llm-orchestrator"; chmod 500 "$W/docs/llm-orchestrator"
+  refused "an unwritable docs/llm-orchestrator is refused" "$W" "refused docs/llm-orchestrator: it cannot be written to"
+  chmod 700 "$W/docs/llm-orchestrator"
+  W="$TMP/unwritable-agents"; mkrepo "$W"; printf '# A\n' > "$W/AGENTS.md"; chmod 400 "$W/AGENTS.md"
+  refused "an unwritable AGENTS.md is refused" "$W" "refused AGENTS.md: it cannot be written to"
+  W="$TMP/unwritable-claude"; mkrepo "$W"; printf '# C\n' > "$W/CLAUDE.md"; chmod 400 "$W/CLAUDE.md"
+  refused "an unwritable CLAUDE.md is refused" "$W" "refused CLAUDE.md: it cannot be written to"
+  W="$TMP/readonly-kept"; mkrepo "$W"; { printf '# A\n\n'; cat "$BLOCK"; } > "$W/AGENTS.md"; chmod 400 "$W/AGENTS.md"
+  RC=$(run "$W"); [[ "$RC" == "0" ]] && has "$OUT" "kept AGENTS.md" && ok "a read-only AGENTS.md that is only kept does not refuse" || fail "readonly kept" "rc=$RC $(cat "$OUT")"
+else
+  ok "running as root — the unwritable probes are skipped"
+fi
 
-O4="$TMP/old-nopy"; old_seal "$O4"
-RC=$(ORCH_CADENCE_PYTHON="$TMP/no-such-python" run "$O4" --config "$O4/docs/llm-orchestrator/cadence.json")
-[[ "$RC" == "0" ]] && has "$OUT" "python3 is needed to remove them" && grep -qF 'Edit(.githooks/**)' "$O4/.claude/settings.json" \
-  && ok "without python3 the old deny rules are left, with a note" || fail "old nopy" "rc=$RC $(cat "$OUT")"
+printf '\n%s== a target that is not a regular file is refused, FIFO included ==%s\n' "$DIM" "$RESET"
+FIFOD="$TMP/fifoset"; mkrepo "$FIFOD"
+if mkfifo "$FIFOD/AGENTS.md" 2>/dev/null; then
+  bash "$INIT" --root "$FIFOD" > "$OUT" 2> "$ERR" &
+  FPID=$!
+  WAITED=0
+  while kill -0 "$FPID" 2>/dev/null && [[ "$WAITED" -lt 50 ]]; do sleep 0.1; WAITED=$((WAITED+1)); done
+  if kill -0 "$FPID" 2>/dev/null; then
+    kill -9 "$FPID" 2>/dev/null
+    { cat "$FIFOD/AGENTS.md" >/dev/null 2>&1 & }
+    DPID=$!
+    sleep 1
+    kill -9 "$DPID" 2>/dev/null
+    wait "$FPID" 2>/dev/null
+    RC=124
+  else
+    wait "$FPID"; RC=$?
+  fi
+  [[ "$RC" == "1" ]] && ok "a FIFO at AGENTS.md exits 1 without hanging" || fail "fifo exit" "rc=$RC (124 = still running after 5s) out=$(cat "$OUT")"
+  has "$OUT" 'refused AGENTS.md' && has "$OUT" 'special file' && ok "the refusal names the path and calls it a special file" || fail "fifo reason" "$(cat "$OUT")"
+  [[ ! -f "$FIFOD/docs/llm-orchestrator/LAWS.md" && ! -f "$FIFOD/CLAUDE.md" ]] && has "$OUT" 'nothing was written' \
+    && ok "nothing is written ahead of the FIFO refusal" || fail "fifo partial" "$(ls -R "$FIFOD" 2>/dev/null | tr '\n' ' ')"
+else
+  ok "mkfifo is unavailable here — the special-file probe is skipped"
+fi
+
+printf '\n%s== markers are counted; code fences around them are not read ==%s\n' "$DIM" "$RESET"
+FP1="$TMP/fencedpair"; mkrepo "$FP1"
+{ printf '# Agents\n\nWhat the cadence would add:\n\n'
+  printf '```\n<!-- ORCH:LAWS:START -->\nsample laws\n<!-- ORCH:LAWS:END -->\n```\n\nTail.\n'; } > "$FP1/AGENTS.md"
+BEFORE=$(sha "$FP1/AGENTS.md"); RC=$(run "$FP1")
+[[ "$RC" == "0" && "$BEFORE" == "$(sha "$FP1/AGENTS.md")" ]] && has "$OUT" "kept AGENTS.md (its ORCH:LAWS section is not the current block" \
+  && ok "a fenced sample pair is one section that differs: kept, named, byte-identical" || fail "fpair" "rc=$RC $(cat "$OUT")"
+FP2="$TMP/fencedpair-claude"; mkrepo "$FP2"
+{ printf '@AGENTS.md\n\n# Claude\n\n'; printf '```\n<!-- ORCH:LAWS:START -->\nsample laws\n<!-- ORCH:LAWS:END -->\n```\n'; } > "$FP2/CLAUDE.md"
+BEFORE=$(sha "$FP2/CLAUDE.md"); RC=$(run "$FP2")
+[[ "$RC" == "0" && "$BEFORE" == "$(sha "$FP2/CLAUDE.md")" ]] && has "$OUT" "kept CLAUDE.md (its ORCH:LAWS section is not the current block" \
+  && ok "the same shape in CLAUDE.md is kept and named" || fail "fpair2" "rc=$RC $(cat "$OUT")"
+FP3="$TMP/livepair-plus-fenced"; mkrepo "$FP3"
+{ printf '# Agents\n\n<!-- ORCH:LAWS:START -->\nthe laws\n<!-- ORCH:LAWS:END -->\n\nFor reference, the shape:\n\n'
+  printf '```\n<!-- ORCH:LAWS:START -->\nsample\n<!-- ORCH:LAWS:END -->\n```\n'; } > "$FP3/AGENTS.md"
+refused "a live pair plus a fenced sample is a duplicate marker" "$FP3" "duplicate marker"
+FP4="$TMP/livepair-plain"; mkrepo "$FP4"
+{ printf '# Agents\n\n'; cat "$BLOCK"; } > "$FP4/AGENTS.md"
+BEFORE=$(sha "$FP4/AGENTS.md"); RC=$(run "$FP4")
+[[ "$RC" == "0" && "$BEFORE" == "$(sha "$FP4/AGENTS.md")" ]] && grep -qx 'kept AGENTS.md' "$OUT" \
+  && ok "the exact block with no fence is kept with no note" || fail "fpair4" "rc=$RC $(cat "$OUT")"
+FP6="$TMP/fenced-exact"; mkrepo "$FP6"
+{ printf '# Agents\n\n```\n'; cat "$BLOCK"; printf '```\n'; } > "$FP6/AGENTS.md"
+RC=$(run "$FP6"); [[ "$RC" == "0" ]] && grep -qx 'kept AGENTS.md' "$OUT" && ok "a fence around the exact block is kept (the fence lines fall outside the pair)" || fail "fpair6" "rc=$RC $(cat "$OUT")"
+FP5="$TMP/fenced-start-only"; mkrepo "$FP5"
+{ printf '# Agents\n\nThe block opens with:\n\n'; printf '```\n<!-- ORCH:LAWS:START -->\n```\n\nTail.\n'; } > "$FP5/AGENTS.md"
+refused "a fenced lone start marker is unterminated" "$FP5" "unterminated section"
+FP7="$TMP/strayend"; mkrepo "$FP7"
+{ printf '# Agents\n\n'; cat "$BLOCK"; printf '\n<!-- ORCH:LAWS:END -->\n'; } > "$FP7/AGENTS.md"
+RC=$(run "$FP7"); [[ "$RC" == "0" ]] && ok "a stray second end marker is not a duplicate" || fail "strayend" "rc=$RC $(cat "$OUT")"
+for variant in indent blank; do
+  FV="$TMP/variant-$variant"; mkrepo "$FV"
+  case "$variant" in
+    indent) sed 's/^/    /' "$BLOCK" > "$FV/AGENTS.md" ;;
+    blank)  awk 'NR==3{print ""} {print}' "$BLOCK" > "$FV/AGENTS.md" ;;
+  esac
+  RC=$(run "$FV"); has "$OUT" "kept AGENTS.md (its ORCH:LAWS section is not the current block" \
+    && ok "the block with an $variant change differs and is named" || fail "variant $variant" "rc=$RC $(cat "$OUT")"
+done
+
+printf '\n%s== the command file'"'"'s steps 3 and 4 work as separate commands ==%s\n' "$DIM" "$RESET"
+CMDF="${ROOT}/commands/cadence-init.md"
+block() { awk -v h="$1" 'index($0, h) == 1 {f = 1; next} f && /^```bash$/ {b = 1; next} b && /^```$/ {exit} b {print}' "$CMDF"; }
+S34="$TMP/steps34"; mkdir -p "$S34/cad"
+printf 'printf "%%s\\n" "$@" > "%s/args"\n' "$S34" > "$S34/cad/cadence-init.sh"
+CFGPATH="$(cd "$S34" && ROOT="$S34" CAD="$S34/cad" bash -c "$(block '### 3.')" 2>/dev/null | tail -1)"
+STEP4="$(block '### 4.')"; STEP4="${STEP4//<the path step 3 printed>/$CFGPATH}"
+(cd "$S34" && ROOT="$S34" CAD="$S34/cad" bash -c "$STEP4" >/dev/null 2>&1)
+GOT="$(awk 'p {print; exit} $0 == "--config" {p = 1}' "$S34/args" 2>/dev/null)"
+[[ -n "$GOT" && -f "$GOT" && "$GOT" == "$CFGPATH" ]] && ok "step 4 hands the init the file step 3 wrote" \
+  || fail "steps 3-4" "step 3 printed '${CFGPATH}', step 4 passed --config '${GOT}'"
+[[ -n "$CFGPATH" ]] && rm -f "$CFGPATH"
+
+printf '\n%s== without python3 a verbatim config must already be right ==%s\n' "$DIM" "$RESET"
+NP="$TMP/nopy"; mkrepo "$NP"; printf '{"schema": 1, "enabled": true, "workflow": "proportional"}\n' > "$TMP/np.json"
+RC=$(ORCH_CADENCE_PYTHON="$TMP/no-such-python" run "$NP" --config "$TMP/np.json")
+[[ "$RC" == "0" ]] && cmp -s "$TMP/np.json" "$NP/docs/llm-orchestrator/cadence.json" && ok "no python3: the config is copied verbatim" || fail "nopy" "rc=$RC $(cat "$OUT")"
+NP2="$TMP/nopy2"; mkrepo "$NP2"; printf '{"schema": 1, "enabled": false, "workflow": "proportional"}\n' > "$TMP/np2.json"
+RC=$(ORCH_CADENCE_PYTHON="$TMP/no-such-python" run "$NP2" --config "$TMP/np2.json")
+[[ "$RC" == "1" ]] && has "$OUT" 'must already carry "enabled": true' && ok "no python3: a config that is off is refused" || fail "nopy2" "rc=$RC $(cat "$OUT")"
 
 printf '\n%s== the command file describes this script ==%s\n' "$DIM" "$RESET"
 CMD="${ROOT}/commands/cadence-init.md"
 if grep -qE -- '--lock|ruling\.sh|--audit|armed|git config core\.hooksPath \.githooks' "$CMD"; then
   fail "command file" "$(grep -nE -- '--lock|ruling\.sh|--audit|armed|git config core\.hooksPath \.githooks' "$CMD" | head -3)"
 else ok "the command file names no lock, ruling command or hook routing"; fi
-has "$CMD" "is kept too, and the report says so" && has "$CMD" "LOCK.sha256" && ok "the command file names the differing-block note and the old-seal cleanup" || fail "command file cleanup" ""
+has "$CMD" "is kept too, and the report says so" && has "$CMD" "changes nothing about the seal" && ok "the command file names the differing-block note and the seal line" || fail "command file cleanup" ""
 
 printf '\n%s== the real HOME is never written ==%s\n' "$DIM" "$RESET"
 NOW_SHA=""

@@ -21,11 +21,10 @@
 #   current block is kept too, and named: the block is a rule, and a rule
 #   changes only when the person asks for that.
 #
-#   Earlier releases sealed the rule files: a LOCK.sha256 fingerprint, a
-#   commit-msg git hook with its own check script, and Edit(...) deny rules in
-#   .claude/settings.json. That seal is gone. A run of this script on a project
-#   that still has those pieces removes the ones the old init installed, and
-#   nothing else does: there is no migration outside this run.
+#   Earlier releases sealed the rule files with a LOCK.sha256 fingerprint, a
+#   commit-msg git hook and Edit(...) deny rules. This script installs none of
+#   that and removes none of it: where the fingerprint file is still present it
+#   says so in one line and leaves the seal exactly as it found it.
 #
 #   REFUSALS ARE A PREFLIGHT. Every condition that can stop this script is
 #   checked before the first byte is written, so a refusal never leaves a
@@ -36,13 +35,10 @@
 #   1  a refusal
 #
 # NOTES
-#   python3 normalizes a --config file and removes the old deny rules from an
-#   existing .claude/settings.json; without it the config is copied verbatim
-#   and old deny rules are left in place, with a note. ORCH_CADENCE_PYTHON
-#   points at another interpreter (or at a path that does not exist, to
-#   exercise the python-free path).
-#   This script never runs `git config`: when the old hooks directory is gone it
-#   prints the one line that un-routes it.
+#   python3 normalizes a --config file; without it the config is copied
+#   verbatim. ORCH_CADENCE_PYTHON points at another interpreter (or at a path
+#   that does not exist, to exercise the python-free path).
+#   This script never runs `git config` and never writes .claude/settings.json.
 #   Bash 3.2 compatible: no associative arrays, no mapfile, no ${var,,}.  # portable-ok
 
 set -uo pipefail
@@ -55,7 +51,6 @@ REF_DIR="$SCRIPT_DIR/../references"
 LAWS_REL='docs/llm-orchestrator/LAWS.md'
 CFG_REL='docs/llm-orchestrator/cadence.json'
 LOCK_REL='docs/llm-orchestrator/LOCK.sha256'
-SETTINGS_REL='.claude/settings.json'
 SEC_START='<!-- ORCH:LAWS:START -->'
 SEC_END='<!-- ORCH:LAWS:END -->'
 
@@ -162,11 +157,8 @@ past() { # <verb> -> its past tense, for the report
     create)  echo created ;;
     keep)    echo kept ;;
     merge)   echo merged ;;
-    replace) echo replaced ;;
     append)  echo appended ;;
     insert)  echo inserted ;;
-    remove)  echo removed ;;
-    clean)   echo cleaned ;;
     *)       echo "$1" ;;
   esac
 }
@@ -200,14 +192,13 @@ done
 
 AGENTS_F="$ROOT_DIR/AGENTS.md"
 CLAUDE_F="$ROOT_DIR/CLAUDE.md"
-SETTINGS_F="$ROOT_DIR/$SETTINGS_REL"
 
 # Every target this script can write, whether or not it exists yet. A path that
 # resolves outside the project is a write into somebody else's file, made under
 # a report that names a path inside this one — and the link that takes it there
-# is as often a directory two levels up (docs/, .claude/) as the named file, so
+# is as often a directory two levels up (docs/) as the named file, so
 # every target is resolved, not only the ones that are links.
-for rel in AGENTS.md CLAUDE.md "$SETTINGS_REL" "$LAWS_REL" \
+for rel in AGENTS.md CLAUDE.md "$LAWS_REL" \
            docs/llm-orchestrator/DESIGN_RULINGS.md \
            docs/llm-orchestrator/TRAPS.md "$CFG_REL"; do
   t="$ROOT_PHYS/$rel"
@@ -360,48 +351,6 @@ if [ -f "$CLAUDE_F" ]; then
   if [ "$line1" = "@AGENTS.md" ]; then CLAUDE_ACTION="keep"; else CLAUDE_ACTION="insert"; fi
 fi
 
-# The old seal's deny rules, removed from an existing settings file. Planned
-# here, applied after everything else is written.
-OLD_RULES_N=0
-SETTINGS_NOTE=""
-cat > "$TMPD/unseal.py" <<'PYEOF'
-import json, sys
-path, mode = sys.argv[1], sys.argv[2]
-OLD = {"Edit(docs/llm-orchestrator/LAWS.md)", "Edit(docs/llm-orchestrator/cadence.json)",
-       "Edit(docs/llm-orchestrator/LOCK.sha256)", "Edit(.claude/settings.json)",
-       "Edit(.githooks/**)", "Bash(*cadence-ruling.sh*)"}
-try:
-    with open(path) as fh:
-        d = json.load(fh)
-    deny = d["permissions"]["deny"]
-    assert isinstance(deny, list)
-except Exception:
-    print("0"); sys.exit(0)
-left = [r for r in deny if r not in OLD]
-n = len(deny) - len(left)
-if n and mode == "apply":
-    if left:
-        d["permissions"]["deny"] = left
-    else:
-        del d["permissions"]["deny"]
-        if not d["permissions"]:
-            del d["permissions"]
-    with open(path, "w") as fh:
-        json.dump(d, fh, indent=2)
-        fh.write("\n")
-    if not d:
-        print("EMPTY"); sys.exit(0)
-print(n)
-PYEOF
-if [ -f "$SETTINGS_F" ]; then
-  if have_py; then
-    OLD_RULES_N=$("$PY" "$TMPD/unseal.py" "$SETTINGS_F" plan 2>/dev/null) || OLD_RULES_N=0
-    case "$OLD_RULES_N" in ''|*[!0-9]*) OLD_RULES_N=0 ;; esac
-  elif grep -qF 'Edit(docs/llm-orchestrator/LAWS.md)' "$SETTINGS_F" 2>/dev/null; then
-    SETTINGS_NOTE="kept $SETTINGS_REL (it still has the old cadence deny rules; python3 is needed to remove them)"
-  fi
-fi
-
 # A write that cannot succeed is a refusal, and a refusal belongs here, not
 # halfway through with `created` already printed for a file that is not there.
 can_write "$ROOT_DIR" || refuse "" "$ROOT_DIR is not writable"
@@ -409,7 +358,6 @@ can_write "$ROOT_DIR/docs/llm-orchestrator" || refuse "docs/llm-orchestrator" "i
 # `keep` excuses a file from the writability check: nothing will be written to it.
 [ "$AGENTS_ACTION" = "keep" ] || can_write "$AGENTS_F" || refuse "AGENTS.md" "it cannot be written to — check its permissions"
 [ "$CLAUDE_ACTION" = "keep" ] || can_write "$CLAUDE_F" || refuse "CLAUDE.md" "it cannot be written to — check its permissions"
-[ "$OLD_RULES_N" = "0" ] || can_write "$SETTINGS_F" || refuse "$SETTINGS_REL" "it cannot be written to — check its permissions"
 
 # The config that will land, resolved and validated before anything is written.
 CFG_NEW="$TMPD/cadence.json"
@@ -575,35 +523,11 @@ if [ "$CFG_WRITE" = "1" ] && [ "$DRY" != "1" ]; then
 fi
 emit "$CFG_VERB" "$CFG_REL" "$CFG_SUFFIX"
 
-# ---------- 5. the old rule seal, when this project still has it --------------
-# Only the pieces the old init installed: the manifest, the two files it wrote
-# under .githooks/ and its six deny rules. A commit-msg hook that is not the
-# cadence's stays, and so does anything else in .githooks/.
-SEAL_FOUND=0
-remove_old() { # <relative path>
-  [ -f "$ROOT_DIR/$1" ] || [ -L "$ROOT_DIR/$1" ] || return 0
-  if [ "$DRY" != "1" ]; then rm -f -- "$ROOT_DIR/$1" || refuse "$1" "could not remove it"; WROTE=1; fi
-  emit remove "$1" " (the old rule seal)"
-  SEAL_FOUND=1
-}
-remove_old "$LOCK_REL"
-remove_old .githooks/orch-cadence-check.sh
-if [ -f "$ROOT_DIR/.githooks/commit-msg" ] \
-   && grep -qF 'orch-cadence-check.sh --commit-msg' "$ROOT_DIR/.githooks/commit-msg" 2>/dev/null; then
-  remove_old .githooks/commit-msg
+# ---------- 5. an old rule seal is named, never touched -----------------------
+# One file test. Removing the seal is the owner's, once, with the command named.
+if [ -f "$ROOT_DIR/$LOCK_REL" ]; then
+  echo "cadence: the old rule seal is still here ($LOCK_REL); the owner removes it once with: bash ~/.local/state/llm-orchestrator/last-ruling/run.sh \"$ROOT_DIR\""
 fi
-[ "$DRY" = "1" ] || rmdir "$ROOT_DIR/.githooks" 2>/dev/null
-if [ "$OLD_RULES_N" != "0" ]; then
-  if [ "$DRY" != "1" ]; then
-    UNSEAL=$("$PY" "$TMPD/unseal.py" "$SETTINGS_F" apply 2>/dev/null) || refuse "$SETTINGS_REL" "could not remove the old deny rules"
-    WROTE=1
-    # A settings file that held nothing but those rules was the old init's own.
-    [ "$UNSEAL" = "EMPTY" ] && rm -f -- "$SETTINGS_F"
-  fi
-  emit clean "$SETTINGS_REL" " (-$OLD_RULES_N old cadence deny rules)"
-  SEAL_FOUND=1
-fi
-[ -n "$SETTINGS_NOTE" ] && echo "$SETTINGS_NOTE"
 
 if [ "$DRY" = "1" ]; then
   echo "(--dry-run: nothing above was written)"
@@ -622,13 +546,7 @@ STEP=0
 if [ "$LAWS_CREATED" = "1" ]; then
   STEP=$((STEP+1)); echo "  $STEP. fill in every <PLACEHOLDER> in $LAWS_REL — it is a template until you do"
 fi
-if grep -qE 'LOCK\.sha256|cadence-ruling' "$ROOT_DIR/$LAWS_REL" "$AGENTS_F" "$CLAUDE_F" 2>/dev/null; then
-  STEP=$((STEP+1)); echo "  $STEP. the rulebook or the marked block still describes the lock or the ruling command; ask for that text to be updated, as a numbered ruling"
-fi
 if [ "$IS_GIT" = "1" ]; then
-  if [ "$(git -C "$ROOT_DIR" config core.hooksPath 2>/dev/null)" = ".githooks" ] && [ ! -d "$ROOT_DIR/.githooks" ]; then
-    STEP=$((STEP+1)); echo "  $STEP. this clone still routes its hooks to the removed .githooks; un-route it: git config --unset core.hooksPath"
-  fi
   STEP=$((STEP+1)); echo "  $STEP. commit what this run changed, by explicit path"
 fi
 [ "$STEP" = "0" ] && echo "  nothing"

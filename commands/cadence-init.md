@@ -85,19 +85,17 @@ already has comes back as `kept`. A marked `ORCH:LAWS` section that is not the
 current block is kept too, and the report says so; replace it only when the
 user asks, as a rule change with its numbered ruling.
 
-In a project that still has the old rule seal it then removes what the old
-init installed: `docs/llm-orchestrator/LOCK.sha256`,
-`.githooks/orch-cadence-check.sh`, the cadence's `.githooks/commit-msg`, and
-its deny rules in `.claude/settings.json` (`removed` / `cleaned`). Anything else
-in `.githooks/` or the settings file stays.
+In a project that still has the old rule seal
+(`docs/llm-orchestrator/LOCK.sha256` exists) it changes nothing about the seal
+and prints one line saying so, with the command the owner runs once to remove
+it. Relay that line; never remove any part of the seal yourself.
 
 ### 5. Report
 
 Open with `Changed:` and print the script's report once, verbatim — it names
-`created` / `kept` / `removed` / `cleaned` / `refused` per path. Under `Next:`
-relay the script's own numbered recipe in the order it printed it. When it
-prints `git config --unset core.hooksPath`, relay that line for the user to
-run; never run `git config` for them.
+`created` / `kept` / `appended` / `inserted` / `refused` per path. Under `Next:`
+relay the script's own numbered recipe in the order it printed it. Never run
+`git config` for the user.
 
 End with an honest completion line: while the rulebook still has placeholders,
 `Verification: PENDING — rulebook completion remains`. Initialization is not
@@ -117,10 +115,10 @@ Write into `LAWS.md` only the wording the user approved in the conversation.
 ## Constraints
 
 - Re-running this on an already-initialized project keeps its `LAWS.md`, its
-  companions, its `cadence.json` and its marked section, and removes an old
-  rule seal if one is there.
-- Never run `git config` for the user: when the script prints the un-route
-  line, relay it.
+  companions, its `cadence.json` and its marked section.
+- While the old rule seal is present, rule changes wait until the owner has
+  removed it: do not edit `LAWS.md`, `cadence.json` or the marked block.
+- Never run `git config` for the user.
 - `LAWS.md` and `cadence.json` are rules: write to them only what the user asked
   for in this conversation, and never edit a `LAWS.md` the project already had
   unless they ask. `--adopt` exists so you do not have to touch it.
