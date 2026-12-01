@@ -3,6 +3,45 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Lanes: no start line.** Open plain `claude` in the project. The lead is
+  whichever session starts using lanes: with no lead recorded, the first
+  `orch-lane.sh add` or `start` records the caller's session id
+  (`CLAUDE_CODE_SESSION_ID`) and the name `claude agents --json` lists it
+  under, as `takeover` does. Lanes send their hand-in to that recorded name,
+  which `lead-stalled --from-lane` now prints as `lead: <name> (session <id>)`;
+  nothing assumes a session named `lead`. `orch-lane.sh lead-settings` is
+  removed, and the notifications say to open `claude` and say to carry on.
+  A record of a lead that is no longer running never refuses anyone: the next
+  session to use lanes is recorded in its place. Only a lead that is still
+  running keeps another session out. `takeover` from a lane is refused.
+- **Lanes: lead recovery is two paths.** A lane that hands in or asks and
+  finds no lead running starts a background one; a lead at its usage limit is
+  replaced by a background lead on the next account when the account script
+  offers one. Any other API error only sends one notification: the lead,
+  interactive or background, is never stopped or resumed, and carries on when
+  a lane reports or when you type anything in it. Removed: resume-once,
+  replacement after a second failure, the three-per-hour bound,
+  `orch-lane.sh lead-off` and `templates/lead-settings.json`.
+- **Lanes: the stalled-lead hook ships in the plugin.** `hooks/hooks.json`
+  has a `StopFailure` entry that runs `orch-lane.sh lead-stalled`. In a lane,
+  outside Git, in a project with no lanes ledger, with no open task, or in any
+  session but the recorded lead, it exits 0 with no output and calls neither
+  `claude` nor `gh`.
+- **Lanes: every session the script starts loads the plugin by its folder**
+  (`--plugin-dir`), so a lane or lead on an account without the plugin
+  installed still has its skills and hooks.
+- **Lanes: `orch-lane.sh ask <id> "<question>"`.** A lane blocked before its
+  first commit writes its question on its task; `status` shows it as `asks:`,
+  so the question does not depend on a message arriving. `fix` clears it.
+- **Lanes are chosen without being asked.** The lanes skill description, one
+  line in the always-injected core and the routing table in
+  `using-orchestrator` say when: a question or one change
+  is done in the session; 3+ independent small tasks inside one branch and
+  pull request go to `dispatching-parallel-agents`; separate tickets that each
+  land as their own pull request run as lanes.
+
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
 - **Lanes: a lane at its usage limit is marked and restarted.** Lane settings

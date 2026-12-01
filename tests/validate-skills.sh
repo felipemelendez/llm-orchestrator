@@ -131,7 +131,10 @@ while IFS= read -r dir; do
     dispatching-subagents)         limit=2202  ;;
     # 2026-10-13: +25 for the landing rules in the eager core and the routing table.
     # 2026-11-30: +196 (1560 to 1756): the "Proceed by default" rule in the eager core — when to stop, how to ask, how to wait.
-    using-orchestrator)            limit=1756  ;;
+    # 2026-11-30: +40 (1756 to 1796): the routing row for `lanes` and its neighbours, so the choice between
+    # answering here, parallel agents in one branch, and lanes is made without being asked.
+    # 2026-11-30: +19 (1796 to 1815): one line on lanes in the eager core, so the choice is made in every session.
+    using-orchestrator)            limit=1815  ;;
     # 2026-10-16: +6 (1389 to 1395): a question for the user is a needs-person PR comment, not a pause.
     dispatching-parallel-agents)   limit=1395  ;;
     test-driven-development)       limit=1247  ;;
@@ -190,7 +193,11 @@ while IFS= read -r dir; do
     # 2026-11-30: +21 (660 to 681): `status` first on every lane message, so a retired lead sees it is retired.
     # 2026-11-30: +100 (681 to 781): a lane restarts itself at its limit, the lead's settings restart a
     # stalled lead, `lead-off`, and how the owner opens a restarted lead (Felipe).
-    lanes)                         limit=781   ;;
+    # 2026-11-30: +61 (781 to 842): no start line; the lead is whoever starts using lanes, when a
+    # fresh session takes over, and the bypass-mode note (Felipe: "I just want to be able to start Claude").
+    # 2026-11-30: +21 (842 to 863): an interactive lead is never stopped on an API error (Felipe).
+    # 2026-11-30: -10 (863 to 853): lead recovery reduced to two paths; `lead-off` and resume removed.
+    lanes)                         limit=853   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then
@@ -439,6 +446,17 @@ print(d['plugins'][0].get('version',''))" 2>/dev/null)
   done < <(command grep -rn --include='*.md' -e 'Version `[0-9][0-9.]*`' "$ROOT" 2>/dev/null \
            | command grep -v "$ROOT/docs/llm-orchestrator/" | command grep -v "$ROOT/CHANGELOG.md" \
            | command grep -v "$ROOT/.claude/worktrees/")
+fi
+
+# Lanes are chosen without being asked: that rests on these two texts, so they are pinned.
+if ! command grep -q '^| .*pull request.*| `lanes` |$' "$ROOT/skills/using-orchestrator/SKILL.md"; then
+  echo "FAIL: skills/using-orchestrator/SKILL.md has no routing row that sends separate tickets or pull requests to \`lanes\`"
+  fail=1
+fi
+lanes_desc=$(sed -n 's/^description: //p' "$ROOT/skills/lanes/SKILL.md" | head -n 1)
+if [[ "$lanes_desc" != "Use when"* || "$lanes_desc" != *ticket* || "$lanes_desc" != *"pull request"* ]]; then
+  echo "FAIL: the lanes skill description must start with 'Use when' and name separate tickets and pull requests"
+  fail=1
 fi
 
 if (( fail == 0 )); then
