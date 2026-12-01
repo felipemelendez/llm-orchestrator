@@ -40,11 +40,13 @@ mark it ready with `gh pr ready <n>` whatever the result: ready means handed
 in, and the `result:` line tells the lead whether to land it.
 
 Then make sure there is a lead to tell. Run
-`bash <plugin>/scripts/orch-lane.sh lead-stalled --from-lane <id>`, where
+`bash <plugin>/scripts/orch-lane.sh lead-stalled --from-lane <id> <n> <result>`, where
 `<plugin>` is the folder three levels above this page. It prints
 `lead: <name> (session <id>)`: the lead now, or a new one it started because
 the recorded lead was gone. If it prints nothing, no lead can be reached now: the
-card on your pull request is the hand-in, and you end here.
+card on your pull request is the hand-in, and you end here. If it also prints
+a `relay:` line, the lead is on another account and the script has told it:
+send nothing, and end.
 
 Then send one message with `SendMessage` to the session of that name. Take the
 name from that line every time, never from memory: the lead is whichever
@@ -67,8 +69,9 @@ If you need a decision before you have changed anything, there is no pull
 request to carry a card. Run
 `bash <plugin>/scripts/orch-lane.sh ask <id> "<one complete question: what, why, the options, your recommendation>"`,
 at most 1,200 characters. It keeps the question on your task, where the lead
-reads it, and prints the same `lead:` line as in Finish. Then send that lead
-one message as a wake-up, `lane <id>: BLOCKED, no PR, see status`, and end.
+reads it, and prints the same lines as in Finish. Then, unless one is a
+`relay:` line, send that lead one message as a wake-up,
+`lane <id>: BLOCKED, no PR, see status`, and end.
 The lead answers with new instructions.
 
 ## If you took over from a stopped session
