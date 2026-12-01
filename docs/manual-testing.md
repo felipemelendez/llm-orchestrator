@@ -62,7 +62,7 @@ In a Claude Code session:
 
 **Pass criteria:**
 - `llm-orchestrator` appears in the list
-- Version `0.23.2`
+- Version `0.23.3`
 - Status: enabled
 
 **Troubleshooting:**

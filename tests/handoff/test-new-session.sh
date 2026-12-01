@@ -91,17 +91,18 @@ else grep -qF 'ticket 13' "${NOTE}" && ! grep -qF 'lane P1' "${NOTE}" && ok "a l
 printf '\n%s== A new session is shown a fresh note ==%s\n' "$DIM" "$RESET"
 WHEN=$(head -n 1 "${NOTE}" | sed 's/.*written=//')
 OUT=$(start startup)
-has "startup: says an earlier session left a note"  "$OUT" "An earlier session left a note: ${NOTE} (written ${WHEN})."
-has "startup: read it first and carry on"            "$OUT" "Read it before anything else and carry on the open work it lists, unless the owner says otherwise."
+has "startup: says an earlier session left a note"  "$OUT" "An earlier session left a note (written ${WHEN}), shown below."
+has "startup: carry on the listed work"              "$OUT" "Carry on the open work it lists, unless the owner says otherwise."
 has "startup: first reply says what is picked up"    "$OUT" "Your first reply tells the owner in one or two lines what you are picking up."
 has "startup: the meta-skill still loads"            "$OUT" "Using LLM Orchestrator"
 has "startup: ends with the exact command that clears this note" "$OUT" "When that work is done, run: bash \"${NOTE_SH}\" clear ${WHEN}"
-lacks "startup: the note's body is not injected"     "$OUT" "ticket 13"
+has "startup: the note's text is shown, so nothing outside the project has to be read" "$OUT" "ticket 13"
+lacks "startup: the note's header line is not shown" "$OUT" "handoff: session="
 lacks "startup with no open lane: no lanes line"     "$OUT" "lanes: "
 WORDS=$(printf '%s\n' "$OUT" | grep -F 'An earlier session left a note' | wc -w | tr -d ' ')
 (( WORDS > 0 && WORDS <= 60 )) && ok "the pickup text is ${WORDS} words (at most 60)" || fail "pickup text length" "${WORDS} words"
-has "startup from a subdirectory finds the note" "$(start startup "${PROJ}/src")" "An earlier session left a note: ${NOTE}"
-has "startup in a linked worktree finds the note" "$(start startup "${TMP}/wt")" "An earlier session left a note: ${NOTE}"
+has "startup from a subdirectory finds the note" "$(start startup "${PROJ}/src")" "An earlier session left a note (written"
+has "startup in a linked worktree finds the note" "$(start startup "${TMP}/wt")" "An earlier session left a note (written"
 
 printf '\n%s== Only a real start ==%s\n' "$DIM" "$RESET"
 mkdir -p "${SDIR}/lanes"; printf 'title: a\n' > "${SDIR}/lanes/a.task"

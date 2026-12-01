@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [0.23.3] - 2026-12-01 — the new session is shown the note itself
+
+- **Fixed: a new session could not open the earlier session's note.** The note
+  lives outside the project, and a live run on 2026-12-01 showed Claude Code
+  refusing the read. Session start now shows the note's text (up to 3,000
+  characters) instead of pointing at the file.
+
 ## [0.23.2] - 2026-12-01 — a new session picks up by itself
 
 - **A new session carries on by itself; no prompt to paste.** A session that is ending, is asked for a kickoff or handoff prompt, gets the long-conversation nudge or stops with work open writes one note per project outside Git with the new `scripts/lib/orch-handoff-note.sh` (`path`, `write`, `clear`), at `~/.llm-orchestrator/sessions/<project-hash>/handoff.md` beside the lanes ledger, and tells the owner to open a new session. On a real start (`source` `startup`; not compact, clear, resume or fork) `session-start.sh` points the new session at a note under 7 days old and adds `lanes: N open; run orch-lane.sh status` when the ledger has open tasks; with neither it adds nothing. The always-injected core grows by one line (401 bytes).
