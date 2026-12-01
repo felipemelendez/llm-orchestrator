@@ -578,8 +578,8 @@ RC=$(forged_rc "git reset --hard HEAD~2")
 printf '\n%s== branch -D: a merged branch may go, unmerged work may not ==%s\n' "$DIM" "$RESET"
 # Landing a pull request ended with a `git branch -D` only the owner could run:
 # after a squash merge plain `-d` refuses, and the guard refused `-D` whatever
-# the branch held. A branch with nothing unmerged has nothing to drop. `gh` is
-# a stub here, so no check reaches the network; it leaves a marker when asked.
+# the branch held. A branch with nothing unmerged has nothing to drop. The proof
+# is local refs only: the `gh` stub leaves a marker if the guard ever asks it.
 MR="$TMP/merged"; mkdir -p "$MR" "$TMP/bin"
 ( cd "$MR" && { git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }; } \
     && git config user.email t@t.t && git config user.name t \
@@ -593,17 +593,14 @@ MR="$TMP/merged"; mkdir -p "$MR" "$TMP/bin"
     && git checkout -q main && echo l > l.txt && git add l.txt && git commit -qm local-only \
     && git branch on-local-main ) >/dev/null 2>&1
 SQ_TIP=$(git -C "$MR" rev-parse squashed)
-# Stands in for: gh pr view <branch> --json state,headRefOid
+# A gh that would vouch for the squash-merged branch, if it were ever asked.
 cat > "$TMP/bin/gh" <<GH
 #!/usr/bin/env bash
 : > "$TMP/gh-asked"
-case "\$3" in
-  squashed|squashed-then-more) printf '{"state":"MERGED","headRefOid":"%s"}\n' "$SQ_TIP" ;;
-  open-topic) printf '{"state":"OPEN","headRefOid":"%s"}\n' "$SQ_TIP" ;;
-  *) exit 1 ;;
-esac
+printf '{"state":"MERGED","headRefOid":"%s"}\n' "$SQ_TIP"
 GH
 chmod +x "$TMP/bin/gh"
+git -C "$MR" remote add origin https://example.invalid/x.git
 rc_for_mr() { _mkpayload "$1"; ( cd "$MR" && PATH="$TMP/bin:$PATH" bash "$GUARD" < "$_PAYLOAD" ) >/dev/null 2>&1; echo $?; }
 allows_mr() { [[ "$(rc_for_mr "$1")" == "0" ]] && ok "MERGED-ALLOW: $1" || fail "MERGED-ALLOW: $1" "expected exit 0"; }
 blocks_mr() { [[ "$(rc_for_mr "$1")" == "2" ]] && ok "UNMERGED-BLOCK: $1" || fail "UNMERGED-BLOCK: $1" "expected exit 2"; }
@@ -616,20 +613,19 @@ allows_mr "git branch --delete --force done-topic other-done"
 allows_mr "git branch -D done-topic 2>&1"
 allows_mr "git branch -D done-topic >/dev/null 2>&1"
 allows_mr "git branch -D done-topic 2>/dev/null"
-# With no remote gh is never asked, so its MERGED answer unlocks nothing.
-blocks_mr "git branch -D squashed"
-[[ ! -e "$TMP/gh-asked" ]] && ok "no remote: gh is not asked" || fail "no remote: gh is not asked" "the stub ran"
-# With a remote, a squash-merged pull request counts, but only at the same tip:
-# a commit made after the merge is unmerged work.
-git -C "$MR" remote add origin https://example.invalid/x.git
-# Plain -d was always allowed and git itself protects it: no merge proof, no gh wait.
+# Plain -d was always allowed and git itself protects it: no merge proof.
 allows_mr "git branch -d squashed"
 allows_mr "git branch -d open-topic"
-[[ ! -e "$TMP/gh-asked" ]] && ok "plain -d never asks gh" || fail "plain -d never asks gh" "the stub ran"
-allows_mr "git branch -D squashed"
-[[ -e "$TMP/gh-asked" ]] && ok "a forced delete of a non-ancestor asks gh" || fail "a forced delete of a non-ancestor asks gh" "the stub did not run"
-blocks_mr "git branch -D squashed-then-more"
 fi
+# A branch merged only by squash is not an ancestor: it stays blocked, the
+# message says who deletes it, and no pull-request lookup is made for it.
+blocks_mr "git branch -D squashed"
+blocks_mr "git branch -D squashed-then-more"
+[[ ! -e "$TMP/gh-asked" ]] && ok "the guard never asks gh" || fail "the guard never asks gh" "the stub ran"
+grep -q 'gh' <<< "$(sed -n '/^def merged_delete_ok/,/^def main/p' "$ROOT/scripts/lib/orch-git-classify.py")" \
+  && fail "merged_delete_ok makes no network call" "it mentions gh" || ok "merged_delete_ok makes no network call"
+grep -q 'or delete it yourself if it was squash-merged' "$ROOT/scripts/lib/orch-git-classify.py" \
+  && ok "the block message covers the squash-merged case" || fail "the block message covers the squash-merged case" "missing"
 # Unmerged work stays refused, alone or beside a merged branch.
 blocks_mr "git branch -D open-topic"
 blocks_mr "git branch -D done-topic open-topic"
@@ -662,9 +658,6 @@ blocks_mr "git branch -D done-topic open-topic#x"
 blocks_mr "git branch -D done-topic #open-topic"
 blocks_mr "git branch -D 'done-topic'"
 blocks_mr "git branch -D done-topic@{1}"
-# A gh that fails never unlocks the deletion.
-printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/bin/gh"
-blocks_mr "git branch -D squashed"
 if command -v python3 >/dev/null 2>&1; then
 # The origin default branch is the base whatever it is called, and is itself
 # never deleted; a leftover origin/main is no longer a base.

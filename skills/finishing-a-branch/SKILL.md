@@ -32,10 +32,10 @@ write its title and body as option 1 does, before merging.
 5. Delete the merged local branch: remove its worktree if marked
    `.orch-worktree`, by `using-git-worktrees`' Cleanup (release the claim
    first; a denied release keeps the worktree), then `git branch -d <branch>`.
-   After a squash merge `-d` refuses; use `git branch -D <branch>`, alone in
-   its command: the guard allows it only when the branch is an ancestor of the
-   origin default branch (`git merge-base --is-ancestor <branch>
-   origin/<main>`) or its pull request is `MERGED` at the branch's tip. A
+   If `-d` refuses: `git branch -D <branch>`, alone in its command; the guard
+   allows it only when the branch is an ancestor of the origin default branch
+   (`git merge-base --is-ancestor <branch> origin/<main>`). A squash-merged
+   branch is not one: its owner deletes it. A
    branch checked out in the main checkout stays: say so in one line, and do
    not switch branches there.
 

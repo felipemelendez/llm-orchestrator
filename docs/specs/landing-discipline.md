@@ -146,12 +146,13 @@ The last step used to end with the owner: after a squash merge `git branch -d`
 refuses, and the destructive-git guard refused every `git branch -D`. The
 guard (`scripts/lib/orch-git-classify.py`, `merged_delete_ok`) now lets a
 force-delete through when it is the whole command and every named local branch
-is an ancestor of the origin default branch or `gh pr view` reports its pull
-request `MERGED` with the branch's tip as its head. A base branch (main,
+is an ancestor of the origin default branch (local refs only; landing here
+merges with a merge commit, so a landed branch always is one, and a branch
+merged only by squash stays with the owner). A base branch (main,
 master, the origin default) is never exempt, and a local main proves nothing.
 Any doubt blocks: anything in the command beyond a trailing `2>&1`,
 `>/dev/null` or `2>/dev/null`, a character bash could read differently, an
-unknown branch, a failing or slow `gh`, no python3. Plain `-d` is untouched. Work that never merged is still
+unknown branch, no python3. Plain `-d` is untouched. Work that never merged is still
 deleted only by the owner.
 
 **Alternatives considered.** A new `landing` skill (rejected: the finish skill

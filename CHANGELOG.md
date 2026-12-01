@@ -130,12 +130,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 - **Git guard: a merged branch can be deleted.** `git branch -D <branch>`, run
   as a command on its own (a trailing `2>&1`, `>/dev/null` or `2>/dev/null`
   aside), is allowed when every named local branch is an ancestor of the
-  origin default branch or
-  `gh pr view` reports its pull request `MERGED` with the branch's tip as its
-  head, which is what a squash merge leaves. Everything else is refused as
+  origin default branch, read from local refs with no network call.
+  Everything else is refused as
   before: unmerged work, main, master and the default branch themselves, a
   branch merged only into a local main, a branch with commits made after the
-  merge, a second command beside it, `cd` or `git -C`, a failing or slow `gh`, no python3.
+  merge, a branch merged only by squash (its owner deletes it), a second
+  command beside it, `cd` or `git -C`, no python3.
 - **Review: the runner counts rounds and names the round bound.**
   `orch-review.py` links the runs of one change by project id and branch and
   keeps, under the state home in `review-rounds/`, how many finished
