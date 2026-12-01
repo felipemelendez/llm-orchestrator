@@ -16,7 +16,7 @@ Leave a brief note carrying conversational state so work survives compaction. Ex
 
 ## When NOT to use
 
-- Without an enabled cadence: mid-step with edits in flight or tests red — finish to a clean point first. With one: preserve an honest pending handoff if context pressure interrupts work.
+- Before compaction without an enabled cadence: mid-step with edits in flight or tests red — finish to a clean point first. With one: preserve an honest pending handoff if context pressure interrupts work. Neither holds back the note for a new session: when the owner is switching sessions or you stop with work open, write it then and record the red check as pending.
 - Short tasks that will finish before context strains.
 
 ## Steps
@@ -30,11 +30,11 @@ Leave a brief note carrying conversational state so work survives compaction. Ex
 
 ## The note for a new session
 
-A brand-new session in this project is shown one note at start, kept outside Git. `scripts/lib/orch-handoff-note.sh` in this plugin (two folders above this skill's folder) prints its path with `path`, replaces it from standard input with `write` (adding a first line with the session id and time), and removes it with `clear`.
+A brand-new session in this project is shown one note at start, kept outside Git. `scripts/lib/orch-handoff-note.sh` in this plugin (two folders above this skill's folder) prints its path with `path`, replaces it from standard input with `write` (adding a first line with the session id and time), and removes it with `clear <written time>`. A lane never writes it.
 
 Write or refresh it on the last two triggers above and when the handoff nudge fires. Same short shape, for a session that saw none of this conversation: what is open and who owns it, what is running, what is next, what not to touch. Use full paths, branch names and pull request numbers, and in a cadence project the task ID and the scratch note's path; never "as discussed above". Then tell the owner one line: "Open a new session in this project; it will pick this up by itself." Never print a prompt for him to paste.
 
-A new note replaces the old one, and the session that reads a note clears it when the work it listed is finished.
+A new note replaces the old one, and the session that reads a note clears it, with the command its start message gives, when the work it listed is finished; a note written since is kept.
 
 ## Output shape
 

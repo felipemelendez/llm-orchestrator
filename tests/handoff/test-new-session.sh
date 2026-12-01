@@ -8,8 +8,12 @@
 #     line naming the writing session and an ISO time.
 #   - session-start.sh on source=startup points at that note when it is under
 #     7 days old, and adds one line when the lanes ledger has open tasks.
-#   - compact, clear, resume and fork get neither; nor does a lane, the minimal
-#     profile, or a project with no note and no open lane.
+#     The pointer ends with the command that clears the note that was read.
+#   - compact, clear, resume and fork get neither; nor does a lane, a session
+#     launched for one job, or a project with no note and no open lane. Only
+#     the hook's own switch turns it off.
+#   - write is refused in a lane; clear removes only the note whose time it is
+#     given, never a newer one.
 #
 # Bash 3.2 compatible. Exits non-zero on any failure.
 
@@ -22,7 +26,7 @@ NOTE_SH="${ROOT}/scripts/lib/orch-handoff-note.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
 export ORCH_HOME="${TMP}/orch-home"
-unset ORCH_LANE ORCH_HOOK_PROFILE ORCH_DISABLED_HOOKS CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR
+unset ORCH_LANE ORCH_ONE_JOB ORCH_HOOK_PROFILE ORCH_DISABLED_HOOKS CLAUDE_CODE_SESSION_ID CLAUDE_PROJECT_DIR
 
 if [[ -t 1 ]]; then GREEN=$'\033[32m'; RED=$'\033[31m'; DIM=$'\033[2m'; RESET=$'\033[0m'
 else GREEN=""; RED=""; DIM=""; RESET=""; fi
@@ -81,6 +85,9 @@ head -n 1 "${NOTE}" | grep -q '^handoff: session=new-1 ' \
 if printf '  \n' | (cd "${PROJ}" && bash "${NOTE_SH}" write >/dev/null 2>&1); then fail "an empty note is refused" "exit 0"
 else grep -qF 'ticket 13' "${NOTE}" && ok "an empty note is refused and the old one kept" || fail "empty note" "the old note was lost"; fi
 
+if printf 'lane P1 blocked\n' | (cd "${PROJ}" && ORCH_LANE=P1 bash "${NOTE_SH}" write >/dev/null 2>&1); then fail "a lane's write is refused" "exit 0"
+else grep -qF 'ticket 13' "${NOTE}" && ! grep -qF 'lane P1' "${NOTE}" && ok "a lane's write is refused and the lead's note kept" || fail "lane write" "$(cat "${NOTE}")"; fi
+
 printf '\n%s== A new session is shown a fresh note ==%s\n' "$DIM" "$RESET"
 WHEN=$(head -n 1 "${NOTE}" | sed 's/.*written=//')
 OUT=$(start startup)
@@ -88,6 +95,7 @@ has "startup: says an earlier session left a note"  "$OUT" "An earlier session l
 has "startup: read it first and carry on"            "$OUT" "Read it before anything else and carry on the open work it lists, unless the owner says otherwise."
 has "startup: first reply says what is picked up"    "$OUT" "Your first reply tells the owner in one or two lines what you are picking up."
 has "startup: the meta-skill still loads"            "$OUT" "Using LLM Orchestrator"
+has "startup: ends with the exact command that clears this note" "$OUT" "When that work is done, run: bash \"${NOTE_SH}\" clear ${WHEN}"
 lacks "startup: the note's body is not injected"     "$OUT" "ticket 13"
 lacks "startup with no open lane: no lanes line"     "$OUT" "lanes: "
 WORDS=$(printf '%s\n' "$OUT" | grep -F 'An earlier session left a note' | wc -w | tr -d ' ')
@@ -114,8 +122,10 @@ lacks "a session launched for one job is not pointed at the note" "$O" "An earli
 printf 'title: a\n' > "${SDIR}/lanes/a.task"
 lacks "a session launched for one job gets no lanes line" "$(ORCH_ONE_JOB=1 start startup)" "lanes: "
 rm -f "${SDIR}/lanes/a.task"
-lacks "the minimal profile is silent"  "$(ORCH_HOOK_PROFILE=minimal start startup)" "An earlier session left a note"
-lacks "orch-handoff-nudge disabled is silent" "$(ORCH_DISABLED_HOOKS=orch-handoff-nudge start startup)" "An earlier session left a note"
+# A session is told to promise the owner the pickup, so only the hook's own switch withholds it.
+has   "the minimal profile still shows the pointer"  "$(ORCH_HOOK_PROFILE=minimal start startup)" "An earlier session left a note"
+has   "orch-handoff-nudge disabled still shows the pointer" "$(ORCH_DISABLED_HOOKS=orch-handoff-nudge start startup)" "An earlier session left a note"
+[[ -z "$(ORCH_DISABLED_HOOKS=orch-session-start start startup)" ]] && ok "the hook's own switch turns everything off" || fail "orch-session-start disabled" "the hook still emitted context"
 
 printf '\n%s== Open lanes ==%s\n' "$DIM" "$RESET"
 mkdir -p "${SDIR}/lanes/done"
@@ -134,8 +144,17 @@ python3 -c 'import os,sys,time; t=time.time()-6*86400; os.utime(sys.argv[1],(t,t
 has "a 6-day-old note is shown" "$(start startup)" "An earlier session left a note"
 
 printf '\n%s== Cleared ==%s\n' "$DIM" "$RESET"
-(cd "${PROJ}" && bash "${NOTE_SH}" clear)
-[[ ! -e "${NOTE}" ]] && ok "clear removes the note" || fail "clear" "the note is still there"
+READ=$(head -n 1 "${NOTE}" | sed 's/.*written=//')
+if (cd "${PROJ}" && bash "${NOTE_SH}" clear >/dev/null 2>&1); then fail "clear without the time is refused" "exit 0"
+else [[ -e "${NOTE}" ]] && ok "clear without the time is refused and the note kept" || fail "clear without the time" "the note is gone"; fi
+# Another session writes a newer note while the reader is still working.
+sed -i.bak '1s/written=.*/written=2031-01-01T00:00:00Z/' "${NOTE}" && rm -f "${NOTE}.bak"
+MSG=$(cd "${PROJ}" && bash "${NOTE_SH}" clear "${READ}" 2>&1); rc=$?
+[[ $rc -eq 0 && -e "${NOTE}" && "$MSG" == *"a newer note is there"* ]] \
+  && ok "clear with the time that was read keeps a newer note and says so" || fail "clear keeps a newer note" "rc=$rc $MSG"
+(cd "${PROJ}" && bash "${NOTE_SH}" clear 2031-01-01T00:00:00Z)
+[[ ! -e "${NOTE}" ]] && ok "clear with the note's own time removes it" || fail "clear" "the note is still there"
+(cd "${PROJ}" && bash "${NOTE_SH}" clear 2031-01-01T00:00:00Z) && ok "clear with no note left is quiet success" || fail "clear with no note" "non-zero exit"
 rm -f "${SDIR}/lanes/a.task" "${SDIR}/lanes/b.task"
 OUT=$(start startup)
 lacks "cleared, lanes done: no pickup text" "$OUT" "An earlier session left a note"

@@ -43,6 +43,8 @@ trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
 export CLAUDE_PROJECT_DIR="$TMP"
 export ORCH_HOME="$TMP/home"
+# Time ordinary sessions, whatever launched this suite (a lane, a reviewer).
+unset ORCH_ONE_JOB ORCH_LANE
 mkdir -p "$ORCH_HOME"
 
 # ~5KB assistant transcript (JSONL) for the Stop/SubagentStop graders.

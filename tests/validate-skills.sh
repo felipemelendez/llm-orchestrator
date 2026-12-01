@@ -134,8 +134,8 @@ while IFS= read -r dir; do
     # 2026-11-30: +40 (1756 to 1796): the routing row for `lanes` and its neighbours, so the choice between
     # answering here, parallel agents in one branch, and lanes is made without being asked.
     # 2026-11-30: +19 (1796 to 1815): one line on lanes in the eager core, so the choice is made in every session.
-    # 2026-12-01: +70 (1815 to 1885): one line in the eager core: write the note for the next session, never print a prompt to paste (Felipe).
-    using-orchestrator)            limit=1885  ;;
+    # 2026-12-01: +75 (1815 to 1890): one line in the eager core: unless a lane, write the note for the next session, never print a prompt to paste (Felipe).
+    using-orchestrator)            limit=1890  ;;
     # 2026-10-16: +6 (1389 to 1395): a question for the user is a needs-person PR comment, not a pause.
     dispatching-parallel-agents)   limit=1395  ;;
     test-driven-development)       limit=1247  ;;
@@ -204,9 +204,9 @@ while IFS= read -r dir; do
     # 2026-11-30: -10 (863 to 853): lead recovery reduced to two paths; `lead-off` and resume removed.
     # 2026-11-30: +42 (853 to 895): accounts with no setup, `add`/`start` take the lead, a lead that is gone never refuses, `done` deletes the branch.
     lanes)                         limit=895   ;;
-    # 2026-12-01: +223 (447, under the default 500, to 670): the note a brand-new session is shown
+    # 2026-12-01: +276 (447, under the default 500, to 723): the note a brand-new session is shown
     # at start: its script, when to write it, its shape for a cold reader, and when it is cleared (Felipe).
-    handing-off-to-fresh-context)  limit=670   ;;
+    handing-off-to-fresh-context)  limit=723   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then
