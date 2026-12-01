@@ -305,9 +305,9 @@ expect_check_fail() {
 expect_check_ok "--check passes on a pristine copy"
 
 # Deleting a hook script the old hand list had drifted past.
-mv "$TMP/src/scripts/hooks/skill-telemetry.sh" "$TMP/keep.a"
-expect_check_fail "--check fails when skill-telemetry.sh is deleted"
-mv "$TMP/keep.a" "$TMP/src/scripts/hooks/skill-telemetry.sh"
+mv "$TMP/src/scripts/hooks/orch-task-cleanup.sh" "$TMP/keep.a"
+expect_check_fail "--check fails when orch-task-cleanup.sh is deleted"
+mv "$TMP/keep.a" "$TMP/src/scripts/hooks/orch-task-cleanup.sh"
 
 # Corruption: both JSON files must actually be parsed.
 cp "$TMP/src/.claude-plugin/plugin.json" "$TMP/keep.a"

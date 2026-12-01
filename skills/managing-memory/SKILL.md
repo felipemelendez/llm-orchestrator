@@ -67,7 +67,7 @@ before removing them from the source — whichever file that is. Show the user w
 removed before removing it. Recovery: `ls -1t ~/.llm-orchestrator/memory/.trash/`, inspect, and
 append the content back to the source file.
 
-Retention: the Stop hook prunes trash older than `ORCH_SESSION_RETENTION_DAYS` (default 90).
+Retention: once per session, at session start, the plugin prunes trash older than `ORCH_SESSION_RETENTION_DAYS` (default 90).
 CLAUDE.md files are never auto-pruned. The research cache is pruned separately at
 `ORCH_RESEARCH_RETENTION_DAYS` (default 30), honoring per-file `cache_ttl_days:` frontmatter.
 

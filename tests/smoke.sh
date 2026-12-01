@@ -126,7 +126,7 @@ if should_run structural; then
             bash "${ROOT}/tests/test-lib-resolution.sh"
   check_out "research-classifier curated examples pass" "classifier checks passed" \
             "${ROOT}/tests/test-research-classifier.sh"
-  check_out "research-brief + orch-researcher contract pass" "All 46 brief/agent checks passed" \
+  check_out "research-brief + orch-researcher contract pass" "All 47 brief/agent checks passed" \
             "${ROOT}/tests/test-research-brief.sh"
   check_out "protocol hook e2e tests pass" "checks passed" \
             bash "${ROOT}/tests/test-protocol-hooks.sh"
@@ -138,12 +138,8 @@ if should_run structural; then
             bash "${ROOT}/tests/handoff/test-token-floor.sh"
   check_out "handoff precompact tests pass" "PASS: test-precompact" \
             bash "${ROOT}/tests/handoff/test-precompact.sh"
-  check_out "telemetry + dry-run tests pass" "PASS: test-telemetry" \
-            bash "${ROOT}/tests/test-telemetry.sh"
   check_suite "verify-gate tests pass" "PASS: test-verify-gate" \
             bash "${ROOT}/tests/test-verify-gate.sh"
-  check_suite "retry-cap tests pass" "PASS: test-retry-cap" \
-            bash "${ROOT}/tests/test-retry-cap.sh"
   check_out "protocol single-source drift tests pass" "PASS: test-protocol-drift" \
             bash "${ROOT}/tests/test-protocol-drift.sh"
   check_out "lock reclaim tests pass" "PASS: test-lock-reclaim" \
@@ -270,13 +266,18 @@ EOF
     ok "SubagentStop treats an empty subagent return as failure, not success"
   else fail "SubagentStop empty-return inversion" "exit=$rc out=$out"; fi
 
-  # orch-stop — prunes old trash entries
+  # Pruning runs once per session: the Stop hook leaves old trash alone, and
+  # SessionStart deletes it.
   mkdir -p $SMOKE_TMP/prune/memory/.trash
   touch -t 202001010000 $SMOKE_TMP/prune/memory/.trash/old.md
   ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/orch-stop.sh" >/dev/null 2>&1
+  if [[ -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
+    ok "Stop hook no longer prunes trash every turn"
+  else fail "Stop hook still prunes" "old trash file was deleted at turn end"; fi
+  ORCH_HOME="$SMOKE_TMP/prune" bash "${ROOT}/scripts/hooks/session-start.sh" < /dev/null >/dev/null 2>&1
   if [[ ! -f $SMOKE_TMP/prune/memory/.trash/old.md ]]; then
-    ok "Stop hook prunes trash older than retention"
-  else fail "Stop hook trash pruning" "old trash file still present"; fi
+    ok "SessionStart prunes trash older than retention"
+  else fail "SessionStart trash pruning" "old trash file still present"; fi
 fi
 
 # ------------------------------------------------------------

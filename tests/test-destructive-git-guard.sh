@@ -579,6 +579,12 @@ printf '\n%s== ORCH_ALLOW_DESTRUCTIVE_GIT=1 overrides (lets it through) ==%s\n' 
 OVR=$(printf '{"tool_input":{"command":"git reset --hard"}}' | ORCH_ALLOW_DESTRUCTIVE_GIT=1 bash "$GUARD" >/dev/null 2>&1; echo $?)
 [[ "$OVR" == "0" ]] && ok "ORCH_ALLOW_DESTRUCTIVE_GIT=1 → git reset --hard allowed" || fail "override" "expected exit 0, got $OVR"
 
+# Moved here from the removed telemetry suite: dry-run must never disarm the guard.
+rc=$(printf '{"tool_name":"Bash","tool_input":{"command":"git reset --hard HEAD~3"}}' \
+      | ORCH_HOOK_DRY_RUN=1 bash "$GUARD" >/dev/null 2>&1; echo $?)
+if [[ "$rc" == "2" ]]; then ok "guard still blocks under ORCH_HOOK_DRY_RUN (exit 2)"
+else fail "guard not bypassable by dry-run" "expected exit 2, got $rc"; fi
+
 printf '\n'
 if (( FAIL == 0 )); then
   printf '%sPASS: test-destructive-git-guard%s (%d checks)\n' "$GREEN" "$RESET" "$PASS"

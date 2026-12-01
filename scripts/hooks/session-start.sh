@@ -31,6 +31,9 @@ fi
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 MAX_CHARS="${ORCH_SESSION_MAX_CHARS:-8000}"
 
+# Retention pruning, once per session (it used to run at every turn end).
+[[ -f "${ROOT}/scripts/lib/orch-prune.sh" ]] && bash "${ROOT}/scripts/lib/orch-prune.sh" >/dev/null 2>&1 || true
+
 # Read the hook event JSON from stdin to detect the session source. SessionStart
 # fires with source in {startup, clear, compact, resume}. When source==compact,
 # this is the first turn AFTER native compaction — the moment to advise the

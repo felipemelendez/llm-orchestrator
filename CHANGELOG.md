@@ -3,6 +3,43 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **The repeat warning (`orch-retry-cap.sh`) is removed.** It ran at the end of
+  every turn and every helper agent's run, and never caught a stuck agent. The
+  session records under `~/.claude/projects` and `~/.claude-tribe/projects`
+  (5 to 30 November 2026) hold 914 output records of it across 186 helper-agent
+  transcripts, 688 of them pushed into 44 agents as an extra message. In all
+  186 the repeated command was a wait: a `sleep` or `until` loop, or a status
+  read, while a build or a hold finished. The five read in full each answered
+  "that was waiting, not a stuck loop" and changed nothing, at the cost of one
+  more turn per warning (up to 82 in one transcript). None of the 394 main
+  session records contains the warning, so the coordinator it addresses never
+  saw it, and its second detector (three identical replies in a row) never
+  fired at all. `ORCH_RETRY_CAP`, `ORCH_RETRY_CAP_N` and `ORCH_STRICT_RETRY`
+  no longer do anything; `ORCH_HOOK_PROFILE=strict` now only makes the
+  report-shape check block.
+- **Skill telemetry (`skill-telemetry.sh`) is removed.** It was off by default,
+  nothing in the plugin read its output file, and no output file exists on this
+  machine, yet it started a process after every Skill call. The `PostToolUse`
+  hook entry is gone with it, and `ORCH_TELEMETRY` no longer does anything.
+  The one unrelated check its test suite held (dry-run does not disarm the
+  destructive-git guard) moved to `tests/test-destructive-git-guard.sh`.
+- **Old files are pruned once per session, not at every turn end.** Deleting
+  old trash, cached research, toolchain and architecture caches and handoff
+  markers moved from `orch-stop.sh` to the new `scripts/lib/orch-prune.sh`,
+  which `session-start.sh` runs. The same ages apply, and
+  `ORCH_DISABLED_HOOKS=orch-stop` still turns it off. `orch-stop.sh` keeps its
+  two other jobs: sweeping stale lock folders and dropping records of worktrees
+  that no longer exist.
+- **The implementer no longer refuses a message with no isolation line.** When
+  the dispatch message declares no isolation mode and names no sibling writer,
+  `orch-implementer` works in the checkout it was started in and reports
+  `Isolation: none declared — worked in <path>` in its Status block, instead of
+  returning BLOCKED and costing a round trip. It still returns BLOCKED when a
+  sibling writer is named without a worktree path or a shared-checkout
+  declaration with a file list.
+
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
 - **Lanes: a lane at its usage limit is marked and restarted.** Lane settings

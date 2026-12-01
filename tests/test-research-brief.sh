@@ -203,13 +203,14 @@ else
 fi
 
 # ============================================================
-# orch-stop.sh must prune the research cache
+# Session start (scripts/lib/orch-prune.sh) must prune the research cache
 # ============================================================
-printf '\n%s== Stop hook integration ==%s\n' "$DIM" "$RESET"
-must_grep "$ROOT/scripts/hooks/orch-stop.sh" 'RESEARCH_CACHE_DIR' "Stop hook tracks research cache dir"
-must_grep "$ROOT/scripts/hooks/orch-stop.sh" 'ORCH_RESEARCH_RETENTION_DAYS' "Stop hook honors ORCH_RESEARCH_RETENTION_DAYS env var"
+printf '\n%s== Session-start pruning ==%s\n' "$DIM" "$RESET"
+must_grep "$ROOT/scripts/lib/orch-prune.sh" 'RESEARCH_CACHE_DIR' "Pruning tracks research cache dir"
+must_grep "$ROOT/scripts/lib/orch-prune.sh" 'ORCH_RESEARCH_RETENTION_DAYS' "Pruning honors ORCH_RESEARCH_RETENTION_DAYS env var"
+must_grep "$ROOT/scripts/hooks/session-start.sh" 'orch-prune.sh' "SessionStart runs the pruning"
 
-# Cache TTL: run the Stop hook against an isolated home and check what it prunes.
+# Cache TTL: run SessionStart against an isolated home and check what it prunes.
 printf '\n%s== Cache TTL frontmatter tests ==%s\n' "$DIM" "$RESET"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -247,7 +248,7 @@ cat > "$CACHE/research/cache/fresh.md" <<'EOF'
 EOF
 touch -t "$(date -v-1d +%Y%m%d%H%M 2>/dev/null || date -d '1 day ago' +%Y%m%d%H%M)" "$CACHE/research/cache/fresh.md"  # portable-ok: BSD-first, GNU fallback
 
-ORCH_HOME="$CACHE" bash "${ROOT}/scripts/hooks/orch-stop.sh"
+ORCH_HOME="$CACHE" bash "${ROOT}/scripts/hooks/session-start.sh" < /dev/null >/dev/null 2>&1
 
 if [[ -f "$CACHE/research/cache/long.md" ]]; then ok "90-day TTL keeps 35d-old cache"; else fail "90-day TTL" "long.md was pruned"; fi
 if [[ -f "$CACHE/research/cache/fresh.md" ]]; then ok "Fresh cache survives"; else fail "fresh cache" "pruned"; fi

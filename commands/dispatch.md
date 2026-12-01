@@ -48,8 +48,9 @@ Steps:
    cap, and no locks or hold-markers from anyone. "Never dispatch two implementers against the same
    file" alone is weaker than either mode and does not substitute for one —
    undeclared writers in one checkout race on every file, not just the ones
-   they both edit. An envelope declaring neither mode dispatches a writer that
-   fails closed (BLOCKED).
+   they both edit. An envelope that names a sibling writer but declares neither
+   mode dispatches a writer that fails closed (BLOCKED); one that names no
+   sibling is treated as a solo task in the checkout the writer was started in.
 
    For a multi-tier plan, drive it through `executing-plans` rather than calling
    the dispatch skills directly: it owns the post-group assertions and the

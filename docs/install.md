@@ -104,20 +104,17 @@ block of `.claude/settings.json`.
 | `guard-destructive-git.sh` | Refuses git commands that throw away uncommitted work (`git reset --hard`, `git stash`, `git clean -f`, …) in your main working folder; allowed inside a worktree the plugin created | yes | no | cannot be turned off this way |
 | `orch-verify-gate.sh` | The completion check ([what it does](../README.md#what-happens-by-default)) | yes | yes | `orch-verify-gate` |
 | `subagent-stop.sh` | Checks that a helper agent's report has the expected shape | yes | yes | `orch-subagent-stop` |
-| `orch-retry-cap.sh` | Warns when the same action repeats three times in a row | yes | yes | `orch-retry-cap` |
 | `orch-cadence-stop.sh` | Checks the cadence lock at the end of each turn, in cadence projects only | yes | no | `orch-cadence-stop` |
 | `orch-task-cleanup.sh` | Removes temporary files of finished tasks | yes | yes | `orch-task-cleanup` |
-| `orch-stop.sh` | Deletes old trash and cached research | yes | no | `orch-stop` |
-| `skill-telemetry.sh` | Records skill use locally | no (`ORCH_TELEMETRY=1`) | — | `orch-skill-telemetry` |
+| `orch-stop.sh` | Clears stale lock folders and worktree records left by finished work. The same name also turns off the once-per-session deletion of old trash and cached research, which `session-start.sh` runs | yes | no | `orch-stop` |
 
 - **Profiles.** `ORCH_HOOK_PROFILE=standard` is the default.
   `ORCH_HOOK_PROFILE=minimal` turns off the hooks marked above.
-  `ORCH_HOOK_PROFILE=strict` makes the report-shape check and the repeat
-  breaker block the turn instead of warning (the same as
-  `ORCH_STRICT_STATUS=1` and `ORCH_STRICT_RETRY=1`; set either to `0` to keep
-  it a warning). The completion check never blocks.
+  `ORCH_HOOK_PROFILE=strict` makes the report-shape check block the turn
+  instead of warning (the same as `ORCH_STRICT_STATUS=1`; set it to `0` to
+  keep it a warning). The completion check never blocks.
 - **Turning off single hooks.** List their names, comma-separated:
-  `ORCH_DISABLED_HOOKS=orch-retry-cap,orch-handoff-nudge`.
+  `ORCH_DISABLED_HOOKS=orch-task-cleanup,orch-handoff-nudge`.
 - **In reviews only.** The reviewers the plugin starts also run
   `guard-disk-writes.sh` on every command. It refuses commands that could fill
   the disk, such as a copy of a folder into itself or any command that names
@@ -143,10 +140,8 @@ has no switch; a locked file changes only by
 | Setting | What it does |
 |---|---|
 | `ORCH_CONTEXT_HANDOFF_TOKENS` | The handoff reminder fires once when the conversation passes this many tokens. Default `950000`, a fixed count sized for a 1M-token window: with a smaller window (for example 200k) it never fires unless you lower it, e.g. to `180000` |
-| `ORCH_RETRY_CAP=0` | Turns off the repeat breaker. `ORCH_RETRY_CAP_N` sets how many repeats count (default 3) |
 | `ORCH_STRICT_CADENCE_LOCK=1` | Lets the end-of-turn lock check block, once per session |
 | `ORCH_SESSION_MAX_CHARS` | Cap on the text added at session start (default 8000) |
-| `ORCH_TELEMETRY=1` | Records skill use in `~/.llm-orchestrator/telemetry/` |
 | `ORCH_HOME` | Where the plugin keeps its files (default `~/.llm-orchestrator`) |
 | `ORCH_HOOK_DRY_RUN=1` | Hooks print what they would do, and do nothing. The guards, the completion check and `orch-stop.sh` ignore it |
 
