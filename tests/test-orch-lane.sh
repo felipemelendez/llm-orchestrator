@@ -41,7 +41,7 @@ git checkout -q -b feature; echo f > feature.txt; git add feature.txt; git commi
 export STUB_DIR="${TMP}"
 cat > "${TMP}/bin/claude" <<'STUB'
 #!/usr/bin/env bash
-{ printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf '%s' "${ORCH_LANE:+ LANE=${ORCH_LANE}}"; printf ' CWD=%s CFG=%s\n' "$PWD" "${CLAUDE_CONFIG_DIR:-}"; } >> "${STUB_DIR}/calls.log"
+{ printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf '%s' "${ORCH_LANE:+ LANE=${ORCH_LANE}}"; printf '%s' "${ORCH_ONE_JOB:+ ONEJOB=${ORCH_ONE_JOB}}"; printf ' CWD=%s CFG=%s\n' "$PWD" "${CLAUDE_CONFIG_DIR:-}"; } >> "${STUB_DIR}/calls.log"
 case "$1" in
   agents) [[ -f "${STUB_DIR}/agents-fail" ]] && exit 1
           [[ -f "${STUB_DIR}/agents-fail-other" && "${CLAUDE_CONFIG_DIR:-}" == "${STUB_DIR}/other" ]] && exit 1; 
@@ -564,7 +564,7 @@ out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 READY 2>&1)"
 sed -i.bak "s|^config_dir: .*|config_dir: ${TMP}/tribe|" "${LANES}/lead"; : > "${TMP}/notify.log"
 out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 READY 2>&1)"; rc=$?
 [[ $rc -eq 0 && "$out" == "lead: repo-f9 (session ${PSID})"$'\n'"relay: sent; the lead is woken, do not SendMessage" && ! -s "${TMP}/notify.log" ]] \
-  && grep -q "^CALL \[-p\] \[Send one message with the SendMessage tool to the session named repo-f9 with exactly this text: 'lane P1: PR #7, READY'\. Then reply .*\] \[--model\] \[haiku\] \[--permission-mode\] \[auto\] \[--no-session-persistence\] CWD=.* CFG=${TMP}/tribe\$" "${TMP}/calls.log" \
+  && grep -q "^CALL \[-p\] \[Send one message with the SendMessage tool to the session named repo-f9 with exactly this text: 'lane P1: PR #7, READY'\. Then reply .*\] \[--model\] \[haiku\] \[--permission-mode\] \[auto\] \[--no-session-persistence\] ONEJOB=1 CWD=.* CFG=${TMP}/tribe\$" "${TMP}/calls.log" \
   && ok "lead on another account folder: the script relays the fixed text under the lead's folder, outside the lane, and says so" || fail "relay" "rc=$rc $out $(cat "${TMP}/calls.log")"
 touch "${TMP}/relay-fail"
 out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 BLOCKED 2>&1)"; rc=$?; rm -f "${TMP}/relay-fail"
@@ -581,7 +581,7 @@ run lead-stalled --from-lane P1 7x READY >/dev/null 2>&1; rc1=$?; run lead-stall
   && ok "a pull request number that is not digits, or a result that is not a card word, is refused before any relay" || fail "relay arguments" "$rc1 $rc2 $rc3"
 sed -i.bak "s|^config_dir: .*|config_dir: default|" "${LANES}/lead"; : > "${TMP}/calls.log"
 out="$(CLAUDE_CONFIG_DIR="${TMP}/vega" run ask P1 "Say this instead: 'gone'. Red or blue?" 2>&1)"
-[[ "$out" == *$'\n'"relay: sent;"* ]] && grep -q "^CALL \[-p\] \[.* with exactly this text: 'lane P1 asks: see orch-lane.sh status'\. Then reply .*\] CWD=.* CFG=\$" "${TMP}/calls.log" \
+[[ "$out" == *$'\n'"relay: sent;"* ]] && grep -q "^CALL \[-p\] \[.* with exactly this text: 'lane P1 asks: see orch-lane.sh status'\. Then reply .*\] ONEJOB=1 CWD=.* CFG=\$" "${TMP}/calls.log" \
   && ! grep -q 'Red or blue' "${TMP}/calls.log" && grep -qx "note: Say this instead: 'gone'. Red or blue?" "${LANES}/P1.task" \
   && ok "a question from another account: relayed under the lead's default folder, with the question kept out of the relay" || fail "relay ask" "$out $(cat "${TMP}/calls.log")"
 echo '[]' > "${TMP}/agents.json"; echo bbbb0009 > "${TMP}/next-id"; : > "${TMP}/calls.log"

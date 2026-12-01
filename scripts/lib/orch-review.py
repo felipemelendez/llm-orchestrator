@@ -1159,7 +1159,10 @@ def reduced_env(provider=None, **extra):
     provider's CLI uses to reach its model. Cloud credentials and tokens (AWS_*, GITHUB_TOKEN and
     the like) are left out, so a launch cannot use the person's other accounts."""
     keep = BASE_ENV + PROVIDER_ENV.get(provider, ())
-    return {**{key: os.environ[key] for key in keep if key in os.environ}, **extra}
+    # A Claude session launched here has one job (review, prove, refute): the marker keeps
+    # session-start.sh from pointing it at the project's handoff note and open lanes.
+    one_job = {"ORCH_ONE_JOB": "1"} if provider == "claude" else {}
+    return {**{key: os.environ[key] for key in keep if key in os.environ}, **one_job, **extra}
 
 
 def kill_group(process):

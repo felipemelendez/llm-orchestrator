@@ -171,8 +171,10 @@ if should_run hooks; then
   # Eager-body budget guard: the SessionStart injection must stay lean (only the
   # marked protocol core, not the full meta-skill). Catches accidental re-bloat.
   # 2026-11-30: 3500 to 3550 for the one line that sends separate tickets to lanes without being asked.
-  check "SessionStart eager body stays lean (< 3550 bytes)" \
-    bash -c '[ "$(wc -c < $SMOKE_TMP/out.json)" -lt 3550 ]'
+  # 2026-12-01: 3550 to 3974 (+424) for the one line that has a session that is not a lane leave its
+  # note for the next one and never print a prompt for the owner to paste.
+  check "SessionStart eager body stays lean (< 3974 bytes)" \
+    bash -c '[ "$(wc -c < $SMOKE_TMP/out.json)" -lt 3974 ]'
 
   check "SessionStart without a cadence carries no reply-format rule" \
     bash -c "! grep -q 'Changed:' $SMOKE_TMP/out.json"

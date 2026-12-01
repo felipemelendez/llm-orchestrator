@@ -208,6 +208,45 @@ if [[ ",${DISABLED}," != *",orch-landing-board,"* ]]; then
 fi
 CADENCE_PREFIX="${CADENCE_PREFIX}${BOARD}"
 
+# ---------------------------------------------------------------------------
+# A new session picks up where the last one stopped, with no prompt from the
+# owner. On a real start only (never compact, clear, resume or fork): point at
+# the project's handoff note when it is under 7 days old, and count the open
+# lanes. File tests and local git only. Nothing is added when there is no note
+# and no open lane. A lane has its own brief, so it is told nothing; nor is a
+# session the plugin launched for one job (ORCH_ONE_JOB=1: a reviewer, prover,
+# refuter or the lanes relay), which must never act on the note. It follows
+# this hook's own switch and no other: a session is told to promise the owner
+# the pickup, so the nudge switch and the minimal profile must not withhold it.
+# The note is written by scripts/lib/orch-handoff-note.sh, and the pointer ends
+# with that script's command to clear the note that was read.
+# ---------------------------------------------------------------------------
+PICKUP=""
+if [[ "${SOURCE}" == "startup" && -z "${ORCH_LANE:-}" && "${ORCH_ONE_JOB:-}" != "1" ]] \
+   && declare -f orch_project_session_dir >/dev/null 2>&1; then
+  _pick_dir=$(orch_project_session_dir "${CLAUDE_PROJECT_DIR:-${PWD}}" 2>/dev/null)
+  _pick_note="${_pick_dir}/handoff.md"
+  if [[ -n "${_pick_dir}" && -s "${_pick_note}" && -n "$(find "${_pick_note}" -mmin -10080 2>/dev/null)" ]]; then
+    _pick_first=""; _pick_when="time not recorded"; _pick_clear=""
+    IFS= read -r _pick_first < "${_pick_note}" || true
+    # Only a well-formed time is copied out of the note, never its free text.
+    [[ "${_pick_first}" =~ written=([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z) ]] && _pick_when="${BASH_REMATCH[1]}"
+    _pick_sh="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../lib" 2>/dev/null && pwd)/orch-handoff-note.sh"
+    # The time makes the clear exact: a note written since is kept.
+    [[ "${_pick_when}" == *Z && -f "${_pick_sh}" ]] && _pick_clear=" When that work is done, run: bash \"${_pick_sh}\" clear ${_pick_when}"
+    PICKUP="An earlier session left a note: ${_pick_note} (written ${_pick_when}). Read it before anything else and carry on the open work it lists, unless the owner says otherwise. Your first reply tells the owner in one or two lines what you are picking up.${_pick_clear}
+"
+  fi
+  if [[ -n "${_pick_dir}" && -d "${_pick_dir}/lanes" ]]; then
+    set -- "${_pick_dir}/lanes"/*.task
+    [[ -e "$1" ]] && PICKUP="${PICKUP}lanes: $# open; run orch-lane.sh status
+"
+    set --
+  fi
+  [[ -n "${PICKUP}" ]] && CADENCE_PREFIX="${CADENCE_PREFIX}${PICKUP}
+"
+fi
+
 # Shared project capabilities are opt-in independently of Cadence. Find only
 # the current Git root's canonical config, including worktrees (.git is a file).
 # Unconfigured projects pay no extra subprocess and keep their existing output.

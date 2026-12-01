@@ -597,7 +597,8 @@ wake_lead() {
   # `default` and ~/.claude are one folder.
   local a="${cfg/#default/${HOME}/.claude}" b="${1/#default/${HOME}/.claude}"
   [[ -n "${cfg}" && "${a%/}" != "${b%/}" ]] || return 0
-  [[ -z "${n}" ]] || out="$(unset ORCH_LANE; in_cfg "${cfg}" python3 -c 'import os, signal, subprocess, sys
+  # ORCH_ONE_JOB: the relay only sends; session-start.sh then shows it no handoff note to carry on.
+  [[ -z "${n}" ]] || out="$(unset ORCH_LANE; export ORCH_ONE_JOB=1; in_cfg "${cfg}" python3 -c 'import os, signal, subprocess, sys
 p = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
 try: print(p.communicate(timeout=float(sys.argv[1]))[0].strip())
 except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL)' "${ORCH_LANE_WAKE_TIMEOUT:-60}" \

@@ -144,6 +144,7 @@ one exits non-zero on failure.
 | `test-eval-cases.sh` | every `claude plugin eval` case matches the case schema, fails on its bare scaffold, and passes on its reference solution |
 | `test-review-compare.sh` | every planted review defect fails its held-out check but passes the committed tests, the comparison scores replies with the review script's own parsers, and the scorer counts a dry run with fake reviewers correctly |
 | `handoff/smoke-handoff.sh`, `handoff/test-precompact.sh`, `handoff/test-token-floor.sh` | handoff artifact lifecycle, pre-compaction capture, token floor |
+| `handoff/test-new-session.sh` | a brand-new session is pointed at the project's handoff note and its open lanes; compact, clear, resume and fork are not |
 
 **Isolation is a hard requirement for new suites.** Use `mktemp -d` for both the
 scratch dir and `ORCH_HOME`, and clean up with a `trap`. Suites used to share
