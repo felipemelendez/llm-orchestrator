@@ -48,8 +48,9 @@ INPUT=""
 # another enum-valued source.)
 SOURCE=$(printf '%s' "${INPUT}" | grep -oE '"source"[[:space:]]*:[[:space:]]*"(startup|clear|compact|resume|fork)"' | sed 's/.*"\([^"]*\)"$/\1/' | head -1)
 
-# Retention pruning, once per session: only on a real start, not on clear,
-# compact or resume, and never in a dry run. (It used to run at every turn end.)
+# Retention pruning, the stale-lock sweep and the worktree-registry prune, once
+# per session: only on a real start, not on clear, compact or resume, and never
+# in a dry run. (They used to run at every turn end.)
 if [[ "${SOURCE}" == "startup" && "${ORCH_HOOK_DRY_RUN:-0}" != "1" && -f "${ROOT}/scripts/lib/orch-prune.sh" ]]; then
   bash "${ROOT}/scripts/lib/orch-prune.sh" >/dev/null 2>&1 || true
 fi

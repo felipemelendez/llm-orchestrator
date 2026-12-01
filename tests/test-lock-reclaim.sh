@@ -273,13 +273,14 @@ fi
 pkill -9 -f "sleep ${SLEEP11}" 2>/dev/null || true
 rm -rf "${T11}.lockdir" 2>/dev/null
 
-printf '\n%s== the Stop-hook janitor: age alone is not proof of death ==%s\n' "$DIM" "$RESET"
-# orch-stop.sh swept hour-old *.lockdir dirs with a bare rm -rf — no kill -0 on
+printf '\n%s== the session-start janitor: age alone is not proof of death ==%s\n' "$DIM" "$RESET"
+# The janitor (scripts/lib/orch-prune.sh, run by session-start.sh; it was the
+# Stop hook orch-stop.sh) swept hour-old *.lockdir dirs with a bare rm -rf — no kill -0 on
 # the recorded pid — robbing a live holder mid-write: the exact rule
 # with_lock's own TTL branch was fixed to enforce. It exists to break the
 # PID-reuse deadlock, so it must still sweep dead locks; it must READ the pid
 # and skip a live one.
-STOPHOOK="${ROOT}/scripts/hooks/orch-stop.sh"
+STOPHOOK="${ROOT}/scripts/lib/orch-prune.sh"
 SH_HOME="${TMP}/stophome"
 mkdir -p "${SH_HOME}/toolchain" "${SH_HOME}/memory"
 LIVE_LD="${SH_HOME}/toolchain/detect.json.lockdir"
@@ -292,7 +293,7 @@ printf '%s\n' "$DEADPID4" > "$DEAD_LD/pid"              # provably dead
 touch -t 202401010000 "$LIVE_LD" "$DEAD_LD" "$NOPID_LD" # all past the 60-minute gate
 ORCH_HOME="$SH_HOME" bash "$STOPHOOK" >/dev/null 2>&1
 [[ -d "$LIVE_LD" ]] && ok "an hour-old lockdir with a LIVE recorded pid survives the janitor" \
-  || fail "janitor robbed a live holder" "orch-stop rm -rf'd a lock whose recorded pid is alive — age alone is not proof of death"
+  || fail "janitor robbed a live holder" "the janitor rm -rf'd a lock whose recorded pid is alive — age alone is not proof of death"
 [[ ! -d "$DEAD_LD" ]] && ok "an hour-old lockdir with a dead pid is still swept (PID-reuse deadlock breaker intact)" \
   || fail "dead lockdir kept" "the janitor no longer clears dead locks"
 [[ ! -d "$NOPID_LD" ]] && ok "an hour-old pid-less lockdir is swept (kill-in-window orphan)" \
