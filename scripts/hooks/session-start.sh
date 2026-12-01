@@ -234,7 +234,16 @@ if [[ "${SOURCE}" == "startup" && -z "${ORCH_LANE:-}" && "${ORCH_ONE_JOB:-}" != 
     _pick_sh="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../lib" 2>/dev/null && pwd)/orch-handoff-note.sh"
     # The time makes the clear exact: a note written since is kept.
     [[ "${_pick_when}" == *Z && -f "${_pick_sh}" ]] && _pick_clear=" When that work is done, run: bash \"${_pick_sh}\" clear ${_pick_when}"
-    PICKUP="An earlier session left a note: ${_pick_note} (written ${_pick_when}). Read it before anything else and carry on the open work it lists, unless the owner says otherwise. Your first reply tells the owner in one or two lines what you are picking up.${_pick_clear}
+    # The note's text is shown here, not left to be read: it lives outside the
+    # project, and a session is refused (or stops to ask) when it reads there.
+    # Seen live on 2026-12-01. Capped; the header line is left out.
+    _pick_body="$(tail -n +2 "${_pick_note}" 2>/dev/null | head -c 3000)"
+    [[ "$(wc -c < "${_pick_note}" 2>/dev/null || echo 0)" -gt 3200 ]] && _pick_body="${_pick_body}
+[cut here; the rest is in ${_pick_note}]"
+    PICKUP="An earlier session left a note (written ${_pick_when}), shown below. Carry on the open work it lists, unless the owner says otherwise. Your first reply tells the owner in one or two lines what you are picking up.${_pick_clear}
+--- note from the earlier session ---
+${_pick_body}
+--- end of note ---
 "
   fi
   if [[ -n "${_pick_dir}" && -d "${_pick_dir}/lanes" ]]; then
