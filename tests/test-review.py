@@ -1738,6 +1738,71 @@ class ReviewTests(unittest.TestCase):
         review = self.review("full", "claude")
         self.assertEqual((review["verdict"], review["incomplete_reasons"]), ("READY", []))
 
+    # The round count (realistic-findings.md, the round bound)
+    def failing(self):
+        self.reviewer("claude", code_finding())
+        self.prove({"code-review-1": proof()})
+
+    def test_rounds_rise_on_not_ready_and_the_bound_is_named_from_the_third(self):
+        self.failing()
+        for number in (1, 2):
+            self.assertEqual(self.review()["verdict"], "NOT-READY")
+            self.assertEqual(self.printed["round"], number)
+            self.assertNotIn("round_bound", self.printed)
+        run_dir = self.root / "third"
+        started = self.invoke("run", "--detach", "--path", "standard", "--writer", "codex", "--base", self.base,
+                              "--spec", str(self.spec), "--run-dir", str(run_dir), check_rc=0)
+        for text in (started.stdout, self.invoke("wait", str(run_dir), "--seconds", "120", check_rc=0).stdout):
+            printed = json.loads(text)
+            self.assertEqual(printed["round"], 3)
+            self.assertIn("No third patch", printed["round_bound"])
+            self.assertIn("--new-change", printed["round_bound"])
+        shown = self.invoke("findings", str(run_dir), check_rc=0).stdout
+        self.assertTrue(shown.startswith("# Review "), shown[:200])
+        self.assertEqual(shown.splitlines()[2][:54], "Round 3 on this change. Two rounds have already failed")
+        self.review()
+        self.assertEqual(self.printed["round"], 4)
+
+    def test_rounds_reset_on_ready_and_ignore_incomplete(self):
+        self.failing()
+        self.review()
+        self.scenario["claude"]["auth"] = False
+        self.scenario["codex"]["login"] = False
+        self.assertEqual(self.review()["verdict"], "INCOMPLETE")
+        self.assertEqual(self.printed["round"], 2)
+        self.scenario = {"claude": {}, "codex": {}}
+        self.failing()
+        self.review()
+        self.assertEqual(self.printed["round"], 2)
+        self.scenario = {"claude": {}, "codex": {}}
+        self.assertEqual(self.review()["verdict"], "READY")
+        self.assertEqual(self.printed["round"], 3)
+        self.review()
+        self.assertEqual(self.printed["round"], 1)
+        self.assertIn("\nRound 1 on this change.\n", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
+
+    def test_rounds_new_change_counts_from_one_and_another_branch_has_its_own_count(self):
+        self.failing()
+        self.review()
+        self.review()
+        self.git("checkout", "-q", "-b", "other")
+        self.review()
+        self.assertEqual(self.printed["round"], 1)
+        self.git("checkout", "-q", "main")
+        self.review("standard", "codex", "--new-change")
+        self.assertEqual(self.printed["round"], 1)
+        self.review()
+        self.assertEqual(self.printed["round"], 2)
+
+    def test_rounds_are_not_counted_on_a_detached_head(self):
+        self.failing()
+        self.git("checkout", "-q", "--detach")
+        for _ in range(3):
+            self.assertEqual(self.review()["verdict"], "NOT-READY")
+            self.assertNotIn("round", self.printed)
+        self.assertFalse((self.home / "state/llm-orchestrator/review-rounds").exists())
+        self.assertNotIn("\nRound ", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
+
     # R12, R13
     def test_r12_a_prover_ranked_serious_without_repro_is_incomplete(self):
         self.reviewer("claude", code_finding())

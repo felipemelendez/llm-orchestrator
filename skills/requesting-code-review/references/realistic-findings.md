@@ -34,4 +34,7 @@ trigger.
   library, standard or well-known project that already solves it), or the
   simplest alternative the reviewer named. If neither is possible, the
   coordinator reports the change as blocked: the finding, the two failed
-  fixes, and what decision is needed.
+  fixes, and what decision is needed. `orch-review.py` counts the rounds per
+  branch and prints `round: N` at `run`, `wait` and `findings`, with this rule
+  from round 3; it informs and never refuses (`run --new-change` restarts the
+  count on a branch reused for different work).

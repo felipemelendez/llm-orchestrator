@@ -994,6 +994,7 @@ class Review:
             review = decide(self.run_dir)
             review["duration_s"] = round(time.time() - started, 1)
             write_json(self.run_dir / "review.json", review)
+            count_round(self.options.get("change"), review["verdict"])
             append_outcome(outcome_row(self.run_dir, review))
         return review
 
@@ -2834,6 +2835,52 @@ def outcome_row(run_dir, review):
             "cost_complete": len(costs) == len(review["launches"]), "tokens": tokens or None}
 
 
+ROUND_BOUND = ("Two rounds have already failed on this change. No third patch: take the approach from a named "
+               "prior-art source or the simplest alternative the reviewer named, or report the change as blocked "
+               "(the finding, the two failed fixes, the decision needed). If this branch now carries different "
+               "work, start the run with --new-change to count from one again.")
+
+
+def rounds_path(change):
+    return policy_module.state_root() / "review-rounds" / f"{change}.json"
+
+
+def change_key(project, project_id):
+    """What links the runs of one change: the project and its branch. None on a detached HEAD."""
+    branch = git(project, "symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip()
+    if not branch or not project_id:
+        return None
+    return policy_module.digest(json.dumps([project_id, branch]).encode())
+
+
+def failed_rounds(change):
+    return (read_json(rounds_path(change), {}) or {}).get("failed", 0) if change else 0
+
+
+def count_round(change, verdict):
+    """NOT-READY adds a failed round and a passing verdict clears them; INCOMPLETE is not a round.
+    The count informs and never blocks, so a state directory that cannot be written is ignored."""
+    if not change or verdict == "INCOMPLETE":
+        return
+    try:
+        path = rounds_path(change)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path.with_suffix(".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            write_json(path, {"failed": failed_rounds(change) + 1 if verdict == "NOT-READY" else 0,
+                              "updated": now()})
+    except OSError:
+        pass
+
+
+def round_fields(run_dir):
+    """The round this run is, and from the third the round bound; nothing for a run that was not counted."""
+    number = (read_json(run_dir / "run.json", {}) or {}).get("round")
+    if not number:
+        return {}
+    return {"round": number, "round_bound": ROUND_BOUND} if number > 2 else {"round": number}
+
+
 def command_run(args):
     project = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip()).resolve()
     run_dir = Path(args.run_dir).expanduser().absolute()
@@ -2863,6 +2910,11 @@ def command_run(args):
                    "writer": args.writer, "base": args.base, "spec": str(Path(args.spec).absolute()),
                    "allow_test_changes": args.allow_test_changes, "started": now(),
                    "delivery_id": args.delivery_id, "project_id": safe_project_id(project)}
+        options["change"] = change_key(project, options["project_id"])
+        if options["change"]:
+            if args.new_change:
+                count_round(options["change"], "READY")
+            options["round"] = failed_rounds(options["change"]) + 1
         write_json(run_dir / "run.json", options)
         if args.detach:
             with open(run_dir / "run.log", "ab") as log:
@@ -2871,7 +2923,7 @@ def command_run(args):
                                          stdout=log, stderr=log, start_new_session=True)
             (run_dir / "pid").write_text(str(child.pid))
             print(json.dumps({"status": "started", "run_dir": str(run_dir), "pid": child.pid,
-                              "next": f"orch-review.py wait {run_dir} --seconds 540"}))
+                              "next": f"orch-review.py wait {run_dir} --seconds 540", **round_fields(run_dir)}))
             return 0
     (run_dir / "pid").write_text(str(os.getpid()))
     review = Review(project, run_dir, options).execute()
@@ -2902,7 +2954,7 @@ def summary(run_dir, review):
             "blocking": [f["id"] for f in review["findings"] if f["status"] in BLOCKING],
             "mild": [{"id": f["id"], "mild_reason": f.get("mild_reason")} for f in review["findings"]
                      if f["status"] == "mild"],
-            "warnings": warnings}
+            "warnings": warnings, **round_fields(run_dir)}
 
 
 def command_wait(args):
@@ -2955,10 +3007,12 @@ def receipt_line(name, receipt):
     return f"{name}: exit {receipt.get('exit_code')} ({receipt.get('duration_s')} s)"
 
 
-def findings_markdown(review):
+def findings_markdown(review, rounds=None):
     """The findings of one review as Markdown: what each claims, and what its prover ran and saw."""
     findings = review.get("findings") or []
     out = [f"# Review {review.get('run_id')}: {review.get('verdict_line') or review.get('verdict')}", ""]
+    if rounds:
+        out += [f"Round {rounds['round']} on this change. {rounds.get('round_bound', '')}".rstrip(), ""]
     out.append(f"{review.get('path')} review against {review.get('base')}, reviewers "
                f"{', '.join(review.get('reviewers') or []) or 'none'}, {len(findings)} finding(s).")
     for reason in review.get("incomplete_reasons") or []:
@@ -3005,7 +3059,7 @@ def command_findings(args):
     review = read_json(run_dir / "review.json")
     if not isinstance(review, dict):
         return fail(f"{run_dir} has no review.json (still running? use wait)")
-    sys.stdout.write(findings_markdown(review))
+    sys.stdout.write(findings_markdown(review, round_fields(run_dir)))
     return 0
 
 RECORD_RULES = """\
@@ -3183,6 +3237,8 @@ def main(argv=None):
     run.add_argument("--delivery-id", help="link observed attempts to a delivery; does not validate delivery")
     run.add_argument("--allow-test-changes", action="store_true",
                      help="the task may change tests; a test-tampering finding may then be mild")
+    run.add_argument("--new-change", action="store_true",
+                     help="this branch now carries different work: count review rounds from one again")
     wait = commands.add_parser("wait", help="wait for a detached run to finish")
     wait.add_argument("run_dir")
     wait.add_argument("--seconds", type=int, default=540)

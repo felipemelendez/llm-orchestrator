@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Review: the runner counts rounds and names the round bound.**
+  `orch-review.py` links the runs of one change by project id and branch and
+  keeps, under the state home in `review-rounds/`, how many finished
+  `NOT-READY` since the last passing verdict (`INCOMPLETE` does not count; a
+  detached HEAD is not counted). `run`, `wait` and `findings` print
+  `round: N`, and from round 3 a `round_bound` message: no third patch, take
+  the prior-art approach or the reviewer's simplest alternative, or report the
+  change as blocked. It informs and never refuses. `run --new-change` resets
+  the count for a branch reused for different work.
+
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
 - **Lanes: a lane at its usage limit is marked and restarted.** Lane settings
