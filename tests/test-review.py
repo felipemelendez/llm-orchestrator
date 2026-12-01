@@ -1018,6 +1018,9 @@ class ReviewTests(unittest.TestCase):
                 keep = {"claude": "ANTHROPIC_API_KEY", "codex": "OPENAI_API_KEY"}[row["program"]]
                 drop = {"claude": "OPENAI_API_KEY", "codex": "ANTHROPIC_API_KEY"}[row["program"]]
                 self.assertNotIn(drop, row["env"])
+                # A launched Claude session is marked as having one job, so the session-start
+                # hook never points it at the project's handoff note.
+                (self.assertIn if row["program"] == "claude" else self.assertNotIn)("ORCH_ONE_JOB", row["env"])
                 if row["role"] == "sandbox":
                     self.assertNotIn(keep, row["env"])
                     self.assertIn("CODEX_HOME", row["env"])

@@ -108,6 +108,12 @@ rm -f "${SDIR}/lanes/a.task"
 
 printf '\n%s== Switches ==%s\n' "$DIM" "$RESET"
 lacks "a lane is told nothing"         "$(ORCH_LANE=a start startup)" "An earlier session left a note"
+O=$(ORCH_ONE_JOB=1 start startup)
+has   "a session launched for one job still gets the meta-skill" "$O" "Using LLM Orchestrator"
+lacks "a session launched for one job is not pointed at the note" "$O" "An earlier session left a note"
+printf 'title: a\n' > "${SDIR}/lanes/a.task"
+lacks "a session launched for one job gets no lanes line" "$(ORCH_ONE_JOB=1 start startup)" "lanes: "
+rm -f "${SDIR}/lanes/a.task"
 lacks "the minimal profile is silent"  "$(ORCH_HOOK_PROFILE=minimal start startup)" "An earlier session left a note"
 lacks "orch-handoff-nudge disabled is silent" "$(ORCH_DISABLED_HOOKS=orch-handoff-nudge start startup)" "An earlier session left a note"
 

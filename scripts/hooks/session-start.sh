@@ -213,12 +213,14 @@ CADENCE_PREFIX="${CADENCE_PREFIX}${BOARD}"
 # owner. On a real start only (never compact, clear, resume or fork): point at
 # the project's handoff note when it is under 7 days old, and count the open
 # lanes. File tests and local git only. Nothing is added when there is no note
-# and no open lane. A lane has its own brief, so it is told nothing. Silent
+# and no open lane. A lane has its own brief, so it is told nothing; nor is a
+# session the plugin launched for one job (ORCH_ONE_JOB=1: a reviewer, prover,
+# refuter or the lanes relay), which must never act on the note. Silent
 # under the same switches as the rest of the handoff feature. The note is
 # written by scripts/lib/orch-handoff-note.sh.
 # ---------------------------------------------------------------------------
 PICKUP=""
-if [[ "${SOURCE}" == "startup" && -z "${ORCH_LANE:-}" && "${PROFILE}" != "minimal" \
+if [[ "${SOURCE}" == "startup" && -z "${ORCH_LANE:-}" && "${ORCH_ONE_JOB:-}" != "1" && "${PROFILE}" != "minimal" \
       && ",${DISABLED}," != *",orch-handoff-nudge,"* ]] \
    && declare -f orch_project_session_dir >/dev/null 2>&1; then
   _pick_dir=$(orch_project_session_dir "${CLAUDE_PROJECT_DIR:-${PWD}}" 2>/dev/null)
