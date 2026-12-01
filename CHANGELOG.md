@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **The stale-lock sweep and the worktree-record cleanup run once per session, not every turn.** They moved from the `Stop` hook `orch-stop.sh`, which is removed, into `scripts/lib/orch-prune.sh`, which `session-start.sh` runs on a real start; `ORCH_DISABLED_HOOKS=orch-stop` still turns them off.
+
 ## [0.23.0] - 2026-11-30 — plain claude start, rules change in chat, less machinery
 
 - **Lanes: accounts need no setup.** With `ORCH_LANE_ENV` unset, a lane or

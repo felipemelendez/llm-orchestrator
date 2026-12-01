@@ -236,7 +236,7 @@ How the pieces fit together at the file level.
 - File: `hooks/hooks.json` wires events → `scripts/hooks/<name>.sh`.
 - Profiles via `ORCH_HOOK_PROFILE`:
   - `minimal` — bootstrap only: loads the `using-orchestrator` core at SessionStart (plus the Concise Agent Protocol's fixed response shapes in a cadence-enabled project).
-  - `standard` (default) — adds UserPromptSubmit reminders (cadence-enabled projects only), the handoff nudge, the PreToolUse guards, the SubagentStop report-shape check, and at Stop the completion check, task-scratch cleanup and the stale-lock sweep. Retention pruning runs once per session, at SessionStart with source `startup`.
+  - `standard` (default) — adds UserPromptSubmit reminders (cadence-enabled projects only), the handoff nudge, the PreToolUse guards, the SubagentStop report-shape check, and at Stop the completion check and task-scratch cleanup. Retention pruning and the stale-lock sweep run once per session, at SessionStart with source `startup`.
   - `strict` — the same hooks, with the shape check blocking: a malformed or empty Status block stops the turn. It implies `ORCH_STRICT_STATUS`, which can be set to `0` to opt back out. The completion check never blocks in any profile (on Codex it takes the one route to the agent that harness offers); `minimal` turns it off along with the other per-turn hooks — see Layer 7 for why it warns.
 - A hook that named the matching skills inline was measured and removed: it made results worse ([`docs/MEASUREMENTS.md`](./docs/MEASUREMENTS.md)).
 - Disable individual hooks with `ORCH_DISABLED_HOOKS="hook-a,hook-b"`. Exceptions: `guard-destructive-git.sh` ignores both this list and the profile, so a data-loss guard never shares an off switch with style hooks (its only opt-out is `ORCH_ALLOW_DESTRUCTIVE_GIT=1`). The cadence's own hooks are inert until a project's `docs/llm-orchestrator/cadence.json` says `"enabled": true`. The full list of names and switches is in `docs/install.md` ("Settings").
@@ -279,7 +279,7 @@ See `docs/project-policy.md` for boundaries, commands and update/rollback.
 
 - **Skill:** `skills/handing-off-to-fresh-context/SKILL.md` — fires at stage boundaries (after a green test run, between batches) and on manual invocation; writes the handoff artifact and instructs the controller to surface a resume prompt for the fresh session.
 - **Command:** `commands/handoff.md` — `/llm-orchestrator:handoff`; user-facing entry point.
-- **Proactive hook:** `scripts/hooks/orch-handoff-nudge.sh` — on `UserPromptSubmit`, estimates fill from the transcript's `message.usage` and, when usage first crosses `ORCH_CONTEXT_HANDOFF_TOKENS` (default 950000), injects a one-time `additionalContext` nudge telling the agent to write the handoff note. Fire-once per fill cycle via a per-session marker under `${ORCH_HOME:-~/.llm-orchestrator}/handoff/nudged.<session_id>` (re-armed when usage drops back below the floor, e.g. after a compaction; pruned by `orch-stop.sh`). It never blocks. Silent under `ORCH_HOOK_PROFILE=minimal` and `ORCH_DISABLED_HOOKS=orch-handoff-nudge`.
+- **Proactive hook:** `scripts/hooks/orch-handoff-nudge.sh` — on `UserPromptSubmit`, estimates fill from the transcript's `message.usage` and, when usage first crosses `ORCH_CONTEXT_HANDOFF_TOKENS` (default 950000), injects a one-time `additionalContext` nudge telling the agent to write the handoff note. Fire-once per fill cycle via a per-session marker under `${ORCH_HOME:-~/.llm-orchestrator}/handoff/nudged.<session_id>` (re-armed when usage drops back below the floor, e.g. after a compaction; pruned by `orch-prune.sh` at session start). It never blocks. Silent under `ORCH_HOOK_PROFILE=minimal` and `ORCH_DISABLED_HOOKS=orch-handoff-nudge`.
 - **Reactive hook:** `scripts/hooks/session-start.sh` on `source=compact` injects the lean post-compaction recovery note (no meta-skill body, under the 10,000-char `additionalContext` cap; derives the newest handoff artifact by mtime). Same minimal/disable suppression.
 - **Lib:** `scripts/lib/orch-handoff.sh` — token/fill estimation from the transcript (`orch_handoff_total_tokens` skips synthetic all-zero usage lines; `orch_handoff_window_tokens`; `orch_handoff_estimate_pct`), used by the nudge hook to decide when usage has crossed the floor.
 - **Note format:** there is no rigid template — the skill (`skills/handing-off-to-fresh-context/SKILL.md`) describes the few bullets to write (what's done / next, the verify command + its green output, any "don't do X"). The note is a convenience; the plan file remains the authoritative recovery anchor.
@@ -337,11 +337,11 @@ See `docs/project-policy.md` for boundaries, commands and update/rollback.
       ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │ Hooks (hooks/hooks.json → scripts/hooks/*.sh)                    │
-│   - SessionStart (bootstrap + recovery + retention prune),       │
+│   - SessionStart (bootstrap + recovery + prune + lock sweep),    │
 │     UserPromptSubmit (reminder + handoff nudge),                 │
 │     PreToolUse (guards),                                         │
 │     SubagentStop (report-shape check),                           │
-│     Stop (completion check + cleanup + stale-lock sweep)         │
+│     Stop (completion check + cleanup)                            │
 │   - profiles: minimal | standard | strict                        │
 └─────┬────────────────────────────────────────────────────────────┘
       │
