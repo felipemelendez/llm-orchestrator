@@ -163,7 +163,10 @@ while IFS= read -r dir; do
     # abandoned dependency).
     # 2026-11-30: +32 (1570 to 1602): a supplied option first, then authorized landing skips the menu.
     # 2026-11-30: +1 (1602 to 1603): `dropped` joins the resolved dispositions.
-    finishing-a-branch)            limit=1603  ;;
+    # 2026-11-30: -138 (1603 to 1465): the short path for a reviewed, green pull
+    # request leads; the menu preamble, the post-merge local suite and the
+    # "before" output block are cut. This ceiling goes down, never up.
+    finishing-a-branch)            limit=1465  ;;
     # 2026-10-11: +35, +35 and +40 for the design-simplicity check every review
     # asks (Felipe): the question, the finding kind and how a design finding is
     # handled are facts the three skills now carry, not narration.

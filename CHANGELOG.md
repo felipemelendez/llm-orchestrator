@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Landing: a short path for a reviewed, green pull request.**
+  `finishing-a-branch` now opens with the common case: merge
+  (`gh pr merge <n> --merge`, or `--auto` while required checks run), confirm
+  it merged, update the local base branch, delete the merged local branch. The
+  base check is CI on the pull request and on main; the full local suite is no
+  longer run on main after every merge. The longer procedure stays for a
+  project with no CI (the suite on main after the merge), red checks, a branch
+  with no pull request yet, and stacked tickets (`references/landing-rules.md`,
+  whose session-start catch-up reads CI the same way). The skill went from 181
+  lines to 158; `/llm-orchestrator:finish` and
+  `docs/specs/landing-discipline.md` say the same.
+- **Git guard: a merged branch can be deleted.** `git branch -D <branch>`, run
+  as a command on its own, is allowed when every named local branch is an
+  ancestor of the base branch (the remote's default branch, or main/master) or
+  `gh pr view` reports its pull request `MERGED` with the branch's tip as its
+  head, which is what a squash merge leaves. Everything else is refused as
+  before: unmerged work, a branch with commits made after the merge, a second
+  command beside it, `cd` or `git -C`, a failing or slow `gh`, no python3.
+
 ## [0.22.0] - 2026-11-30 — lanes survive limits and a stalled lead; two dead guards removed
 
 - **Lanes: a lane at its usage limit is marked and restarted.** Lane settings

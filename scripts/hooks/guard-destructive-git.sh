@@ -300,9 +300,12 @@ if [[ -z "${reason}" ]] && grep -qE 'git([[:space:]]+-[^[:space:]]+)*[[:space:]]
   reason="git checkout -B / switch -C — force-resets an existing branch to a new start point, dropping its commits"
 fi
 
-# --- git branch -D / --delete --force
+# --- git branch -D / --delete --force. The classifier above allows this one
+# for a branch that is already merged (an ancestor of the base branch, or its
+# pull request MERGED at the branch's tip) when it is the whole command; that
+# check needs python3, so this fallback keeps blocking every force-delete.
 if [[ -z "${reason}" ]] && grep -qE 'git([[:space:]]+-[^[:space:]]+)*[[:space:]]+branch[^&|;]*(-D|--delete[[:space:]]+--force|-[a-zA-Z]*D)' <<< "${SCAN}"; then
-  reason="git branch -D — force-deletes a branch, dropping unmerged commits"
+  reason="git branch -D — force-deletes a branch, dropping unmerged commits (allowed only as a command on its own, for a local branch already merged into the base branch or whose pull request is MERGED at its tip)"
 fi
 
 # --- git worktree remove --force

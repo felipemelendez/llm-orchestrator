@@ -127,9 +127,28 @@ has "$ROOT/skills/finishing-a-branch/SKILL.md" "when auto-merge is off" && has "
   && ok "the finish skill uses auto-merge only on required checks and checks ownership before pushing" \
   || fail "the finish skill uses auto-merge only on required checks and checks ownership before pushing" "missing"
 has "$ROOT/skills/finishing-a-branch/references/landing-rules.md" "cherry-pick only" \
-  && has "$ROOT/skills/finishing-a-branch/references/landing-rules.md" "run the full suite on it" \
-  && ok "rules drop an abandoned dependency's commits and run the suite on main after a deferred merge" \
-  || fail "rules drop an abandoned dependency's commits and run the suite on main after a deferred merge" "missing"
+  && has "$ROOT/skills/finishing-a-branch/references/landing-rules.md" "see that CI on" \
+  && has "$ROOT/skills/finishing-a-branch/references/landing-rules.md" "a project with no CI: run the full suite on it" \
+  && ok "rules drop an abandoned dependency's commits and check main after a deferred merge: CI, or the suite where there is none" \
+  || fail "rules drop an abandoned dependency's commits and check main after a deferred merge: CI, or the suite where there is none" "missing"
+# The short path: a reviewed, green pull request is merged, confirmed, pulled and
+# its branch deleted, with CI as the base check and no local suite after the merge.
+f=skills/finishing-a-branch/SKILL.md
+SHORT=$(sed -n '/^## Short path/,/^## Proportional cadence/p' "$ROOT/$f")
+[[ "$(grep -n '^## ' "$ROOT/$f" | head -1)" == *"## Short path"* ]] \
+  && ok "$f opens with the short path" || fail "$f opens with the short path" "it is not the first section"
+for phrase in 'gh pr merge <n> --merge' 'gh pr merge <n> --auto --merge' 'says `MERGED`' 'git pull --ff-only' \
+              'git branch -d <branch>' 'the full local' 'suite is not run after the merge' '**No CI in the project.**' \
+              '**Checks red.**' 'Several tickets that build on each other' 'Work that never merged is not deleted' \
+              'needs the owner' 'merge-base --is-ancestor'; do
+  case "$SHORT" in *"$phrase"*) ok "short path: $phrase" ;; *) fail "short path: $phrase" "not in the short path of $f" ;; esac
+done
+grep -qE 'run the full suite there|full suite on `<main>` included' "$ROOT/$f" \
+  && fail "$f no longer runs the full local suite after every merge" "$(grep -nE 'run the full suite there|full suite on `<main>` included' "$ROOT/$f" | head -1)" \
+  || ok "$f no longer runs the full local suite after every merge"
+has "$ROOT/commands/finish.md" "follow the skill's short path" && has "$ROOT/commands/finish.md" "the full local suite is not run after" \
+  && ok "commands/finish.md takes the short path for a reviewed, green pull request" \
+  || fail "commands/finish.md takes the short path for a reviewed, green pull request" "missing"
 has "$ROOT/commands/dispatch.md" "open its draft PR as the worktree step" && ok "dispatch opens the draft PR after the first commit, as the worktree step says" \
   || fail "dispatch opens the draft PR after the first commit, as the worktree step says" "missing"
 for f in commands/worktree.md skills/using-git-worktrees/SKILL.md; do

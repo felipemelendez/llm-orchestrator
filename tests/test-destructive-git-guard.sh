@@ -575,6 +575,75 @@ RC=$(forged_rc "git reset --hard HEAD~2")
 [[ "$RC" == "2" ]] && ok "gitdir pointing outside .git/worktrees/ does not relax" \
   || fail "non-worktrees gitdir relaxed" "expected 2, got $RC"
 
+printf '\n%s== branch -D: a merged branch may go, unmerged work may not ==%s\n' "$DIM" "$RESET"
+# Landing a pull request ended with a `git branch -D` only the owner could run:
+# after a squash merge plain `-d` refuses, and the guard refused `-D` whatever
+# the branch held. A branch with nothing unmerged has nothing to drop. `gh` is
+# a stub here, so no check reaches the network.
+MR="$TMP/merged"; mkdir -p "$MR" "$TMP/bin"
+( cd "$MR" && { git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }; } \
+    && git config user.email t@t.t && git config user.name t \
+    && echo s > s.txt && git add s.txt && git commit -qm s \
+    && git branch done-topic && git branch other-done \
+    && git checkout -q -b open-topic && echo w > w.txt && git add w.txt && git commit -qm w \
+    && git branch squashed \
+    && git checkout -q -b squashed-then-more && echo m > m.txt && git add m.txt && git commit -qm m \
+    && git checkout -q main ) >/dev/null 2>&1
+SQ_TIP=$(git -C "$MR" rev-parse squashed)
+# Stands in for: gh pr view <branch> --json state,headRefOid
+cat > "$TMP/bin/gh" <<GH
+#!/usr/bin/env bash
+case "\$3" in
+  squashed|squashed-then-more) printf '{"state":"MERGED","headRefOid":"%s"}\n' "$SQ_TIP" ;;
+  open-topic) printf '{"state":"OPEN","headRefOid":"%s"}\n' "$SQ_TIP" ;;
+  *) exit 1 ;;
+esac
+GH
+chmod +x "$TMP/bin/gh"
+rc_for_mr() { _mkpayload "$1"; ( cd "$MR" && PATH="$TMP/bin:$PATH" bash "$GUARD" < "$_PAYLOAD" ) >/dev/null 2>&1; echo $?; }
+allows_mr() { [[ "$(rc_for_mr "$1")" == "0" ]] && ok "MERGED-ALLOW: $1" || fail "MERGED-ALLOW: $1" "expected exit 0"; }
+blocks_mr() { [[ "$(rc_for_mr "$1")" == "2" ]] && ok "UNMERGED-BLOCK: $1" || fail "UNMERGED-BLOCK: $1" "expected exit 2"; }
+if command -v python3 >/dev/null 2>&1; then
+# An ancestor of the base branch: nothing to lose, with no remote and no gh.
+allows_mr "git branch -D done-topic"
+allows_mr "git branch -d -f done-topic"
+allows_mr "git branch --delete --force done-topic other-done"
+allows_mr "git branch -d done-topic"
+# With no remote gh is never asked, so its MERGED answer unlocks nothing.
+blocks_mr "git branch -D squashed"
+# With a remote, a squash-merged pull request counts, but only at the same tip:
+# a commit made after the merge is unmerged work.
+git -C "$MR" remote add origin https://example.invalid/x.git
+allows_mr "git branch -D squashed"
+blocks_mr "git branch -D squashed-then-more"
+fi
+# Unmerged work stays refused, alone or beside a merged branch.
+blocks_mr "git branch -D open-topic"
+blocks_mr "git branch -D done-topic open-topic"
+blocks_mr "git branch -D no-such-branch"
+# The exemption is one whole command: nothing may move the branch, or the
+# directory, between the check and the deletion.
+blocks_mr "git commit -qm x && git branch -D done-topic"
+blocks_mr "git branch -D done-topic; git branch -D open-topic"
+blocks_mr "cd /elsewhere && git branch -D done-topic"
+blocks_mr "git -C /elsewhere branch -D done-topic"
+blocks_mr "nice git branch -D done-topic"
+blocks_mr "git branch -D -r origin/done-topic"
+blocks_mr "git branch -M done-topic open-topic"
+blocks_mr 'git branch -D $B'
+# Deleting the base branch itself is not "merged into the base".
+blocks_mr "git branch -D main"
+# A gh that fails never unlocks the deletion.
+printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/bin/gh"
+blocks_mr "git branch -D squashed"
+if command -v python3 >/dev/null 2>&1; then
+# The remote's default branch is a base too, whatever it is called.
+git -C "$MR" update-ref refs/remotes/origin/trunk "$(git -C "$MR" rev-parse open-topic)"
+git -C "$MR" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+allows_mr "git branch -D open-topic"
+blocks_mr "git branch -D squashed-then-more"
+fi
+
 printf '\n%s== ORCH_ALLOW_DESTRUCTIVE_GIT=1 overrides (lets it through) ==%s\n' "$DIM" "$RESET"
 OVR=$(printf '{"tool_input":{"command":"git reset --hard"}}' | ORCH_ALLOW_DESTRUCTIVE_GIT=1 bash "$GUARD" >/dev/null 2>&1; echo $?)
 [[ "$OVR" == "0" ]] && ok "ORCH_ALLOW_DESTRUCTIVE_GIT=1 → git reset --hard allowed" || fail "override" "expected exit 0, got $OVR"

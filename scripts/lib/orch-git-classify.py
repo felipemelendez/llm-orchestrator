@@ -35,8 +35,11 @@ worktree-local forms (caller proves it is inside one of our worktrees).
 
 import os
 import re
+import json
 import shlex
+import subprocess
 import sys
+import time
 
 # A leading `NAME=value` word is an env assignment, not the command.
 ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -359,7 +362,9 @@ def classify_destructive(inv, relax):
             or has_long(flags, "force")
         if deleting and forcing:
             return ("git branch -D / -d --force — force-deletes a branch, "
-                    "dropping unmerged commits")
+                    "dropping unmerged commits (allowed only as a command on "
+                    "its own, for a local branch already merged into the base "
+                    "branch or whose pull request is MERGED at its tip)")
         # A force RENAME drops the destination branch exactly as -D would:
         # `git branch -M main other` overwrites `other`. Same protection
         # removal, different verb.
@@ -569,6 +574,87 @@ def classify_no_verify(inv):
     return None
 
 
+# --- force-deleting a branch that is already merged ---------------------------
+# `git branch -D` is blocked because it drops unmerged commits. A branch whose
+# commits are all on the base branch has none to drop, and after a squash merge
+# plain `-d` refuses it, so landing a pull request ended with a command only
+# the owner could run. The exemption is deliberately narrow, and every doubt
+# (an odd token, a missing ref, a git or gh error, a timeout) blocks:
+#   - the WHOLE command is one `git branch <delete flags> <names>` invocation:
+#     no globals, no `cd`, no second command that could move the branch between
+#     this check and the deletion;
+#   - every name is an existing local branch, and either its tip is an ancestor
+#     of a base branch (the remote's default branch, or main/master), or `gh`
+#     says its pull request is MERGED with that same tip as its head.
+MERGED_DELETE_FLAGS = {"-D", "-d", "-f", "-df", "-fd", "-Df", "-fD",
+                       "--delete", "--force", "-q", "--quiet"}
+BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/@+-]*$")
+MERGED_DELETE_BUDGET_S = 6.0        # the hook itself is killed at 10
+
+
+def _run(argv, deadline):
+    left = deadline - time.time()
+    if left <= 0:
+        raise RuntimeError("out of time")
+    return subprocess.run(argv, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          universal_newlines=True, timeout=left)
+
+
+def _commit(ref, deadline):
+    r = _run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"],
+             deadline)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def merged_delete_ok(tokens):
+    """True only when `tokens` is a lone force-delete of merged local branches."""
+    try:
+        if tokens[:2] != ["git", "branch"]:
+            return False
+        flags = [t for t in tokens[2:] if t.startswith("-")]
+        names = [t for t in tokens[2:] if not t.startswith("-")]
+        if not names or not flags or set(flags) - MERGED_DELETE_FLAGS:
+            return False
+        if not all(BRANCH_NAME_RE.match(n) for n in names):
+            return False
+        deadline = time.time() + MERGED_DELETE_BUDGET_S
+        bases = ["refs/remotes/origin/main", "refs/remotes/origin/master",
+                 "refs/heads/main", "refs/heads/master"]
+        r = _run(["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+                 deadline)
+        head = r.stdout.strip()
+        if r.returncode == 0 and head.startswith("refs/remotes/origin/"):
+            bases += [head, "refs/heads/" + head[len("refs/remotes/origin/"):]]
+        has_remote = _run(["git", "config", "--get", "remote.origin.url"],
+                          deadline).returncode == 0
+        for name in names:
+            ref = "refs/heads/" + name
+            tip = _commit(ref, deadline)
+            if not tip:
+                return False
+            merged = False
+            for base in bases:
+                if base == ref or not _commit(base, deadline):
+                    continue
+                if _run(["git", "merge-base", "--is-ancestor", tip, base],
+                        deadline).returncode == 0:
+                    merged = True
+                    break
+            if not merged and has_remote:
+                r = _run(["gh", "pr", "view", name, "--json",
+                          "state,headRefOid"], deadline)
+                if r.returncode == 0:
+                    pr = json.loads(r.stdout)
+                    merged = (pr.get("state") == "MERGED"
+                              and pr.get("headRefOid") == tip)
+            if not merged:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def main():
     mode = "destructive"
     relax = False
@@ -637,6 +723,10 @@ def main():
         if at_cmd_position and os.path.basename(t) in INTERP:
             sys.exit(3)
         at_cmd_position = False
+
+    # Confident path only: the paranoid re-parse never grants this.
+    if mode == "destructive" and merged_delete_ok(tokens):
+        sys.exit(0)
 
     reason = scan_segments(tokens, mode, relax)
     if reason:
