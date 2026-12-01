@@ -134,18 +134,27 @@ has "$ROOT/skills/finishing-a-branch/references/landing-rules.md" "cherry-pick o
 # The short path: a reviewed, green pull request is merged, confirmed, pulled and
 # its branch deleted, with CI as the base check and no local suite after the merge.
 f=skills/finishing-a-branch/SKILL.md
-SHORT=$(sed -n '/^## Short path/,/^## Proportional cadence/p' "$ROOT/$f")
+SHORT=$(sed -n '/^## Short path/,/^## Proportional cadence/p' "$ROOT/$f" | tr '\n' ' ' | tr -s ' ')
 [[ "$(grep -n '^## ' "$ROOT/$f" | head -1)" == *"## Short path"* ]] \
   && ok "$f opens with the short path" || fail "$f opens with the short path" "it is not the first section"
 for phrase in 'gh pr merge <n> --merge' 'gh pr merge <n> --auto --merge' 'says `MERGED`' 'git pull --ff-only' \
-              'git branch -d <branch>' 'the full local' 'suite is not run after the merge' '**No CI in the project.**' \
+              'git branch -d <branch>' 'the full local suite is not run after the merge' '**No CI in the project.**' \
               '**Checks red.**' 'Several tickets that build on each other' 'Work that never merged is not deleted' \
-              'needs the owner' 'merge-base --is-ancestor'; do
+              'needs the owner' 'merge-base --is-ancestor' 'a supplied option always wins' 'headRefOid' 'Option 1, by' \
+              'push first' 'gh pr ready <n>' 'no other ticket builds on it' 'gh run list --branch <main> --limit 1' \
+              'without waiting' 'CI ran on the pull request only' 'Never write a CI result' 'release the claim' \
+              'A branch checked out in the main checkout stays' 'do not switch branches there'; do
   case "$SHORT" in *"$phrase"*) ok "short path: $phrase" ;; *) fail "short path: $phrase" "not in the short path of $f" ;; esac
 done
 grep -qE 'run the full suite there|full suite on `<main>` included' "$ROOT/$f" \
   && fail "$f no longer runs the full local suite after every merge" "$(grep -nE 'run the full suite there|full suite on `<main>` included' "$ROOT/$f" | head -1)" \
   || ok "$f no longer runs the full local suite after every merge"
+has "$ROOT/skills/finishing-a-branch/SKILL.md" "Only once green: offer cleanup" \
+  && ok "option 2 still offers cleanup and waits" || fail "option 2 still offers cleanup and waits" "missing"
+has "$ROOT/commands/finish.md" 'an option named in `$ARGUMENTS` always wins' && has "$ROOT/commands/finish.md" "no other ticket builds on it" \
+  && has "$ROOT/commands/finish.md" "at the local tip" && has "$ROOT/commands/finish.md" "CI ran on the pull request only" \
+  && ok "commands/finish.md: an option wins, stacked tickets are excluded, CI is reported as read" \
+  || fail "commands/finish.md: an option wins, stacked tickets are excluded, CI is reported as read" "missing"
 has "$ROOT/commands/finish.md" "follow the skill's short path" && has "$ROOT/commands/finish.md" "the full local suite is not run after" \
   && ok "commands/finish.md takes the short path for a reviewed, green pull request" \
   || fail "commands/finish.md takes the short path for a reviewed, green pull request" "missing"

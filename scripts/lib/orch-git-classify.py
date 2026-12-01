@@ -361,10 +361,7 @@ def classify_destructive(inv, relax):
         forcing = has_short(flags, "f") or has_short(flags, "D") \
             or has_long(flags, "force")
         if deleting and forcing:
-            return ("git branch -D / -d --force — force-deletes a branch, "
-                    "dropping unmerged commits (allowed only as a command on "
-                    "its own, for a local branch already merged into the base "
-                    "branch or whose pull request is MERGED at its tip)")
+            return BRANCH_FORCE_REASON
         # A force RENAME drops the destination branch exactly as -D would:
         # `git branch -M main other` overwrites `other`. Same protection
         # removal, different verb.
@@ -576,19 +573,34 @@ def classify_no_verify(inv):
 
 # --- force-deleting a branch that is already merged ---------------------------
 # `git branch -D` is blocked because it drops unmerged commits. A branch whose
-# commits are all on the base branch has none to drop, and after a squash merge
-# plain `-d` refuses it, so landing a pull request ended with a command only
-# the owner could run. The exemption is deliberately narrow, and every doubt
-# (an odd token, a missing ref, a git or gh error, a timeout) blocks:
-#   - the WHOLE command is one `git branch <delete flags> <names>` invocation:
-#     no globals, no `cd`, no second command that could move the branch between
-#     this check and the deletion;
-#   - every name is an existing local branch, and either its tip is an ancestor
-#     of a base branch (the remote's default branch, or main/master), or `gh`
-#     says its pull request is MERGED with that same tip as its head.
-MERGED_DELETE_FLAGS = {"-D", "-d", "-f", "-df", "-fd", "-Df", "-fD",
-                       "--delete", "--force", "-q", "--quiet"}
-BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/@+-]*$")
+# commits are all on the origin default branch has none to drop, and after a
+# squash merge plain `-d` refuses it, so landing a pull request ended with a
+# command only the owner could run. The exemption is asked for only AFTER the
+# rules below have decided to block a force-delete, so a plain `-d` costs
+# nothing and behaves as it always did. It is deliberately narrow, and every
+# doubt (a missing ref, a git or gh error, a timeout) blocks:
+#   - the RAW command, not its tokens, must match MERGED_DELETE_RE: one
+#     `git branch <delete flags> <names>`, optionally followed by `2>&1`,
+#     `>/dev/null` or `2>/dev/null`. Every character it admits means the same
+#     to bash as it does here, so a `#`, a quote, a `;`, a `cd` or a second
+#     command can never be read one way by this file and another by the shell;
+#   - no name is a base branch (main, master, the origin default): two base
+#     branches named together once vouched for each other;
+#   - every name is an existing local branch whose tip is an ancestor of the
+#     ORIGIN default branch (a local main proves nothing about what was
+#     pushed), or whose pull request `gh` reports MERGED with that same tip.
+BRANCH_FORCE_REASON = (
+    "git branch -D / -d --force — force-deletes a branch, dropping unmerged "
+    "commits. Allowed only for a local branch, never main, master or the "
+    "default branch, whose tip is an ancestor of the origin default branch or "
+    "whose pull request is MERGED at that tip, written exactly as `git branch "
+    "-D <name>` with nothing else in the command except a trailing 2>&1, "
+    ">/dev/null or 2>/dev/null")
+_FLAG = r"(?:-D|-d|-f|-df|-fd|-Df|-fD|--delete|--force|-q|--quiet)"
+_NAME = r"[A-Za-z0-9_][A-Za-z0-9._/+-]*"
+_REDIR = r"(?:2>&1|>/dev/null|2>/dev/null)"
+MERGED_DELETE_RE = re.compile(
+    r"^git +branch((?: +%s)+)((?: +%s)+)(?: +%s)*$" % (_FLAG, _NAME, _REDIR))
 MERGED_DELETE_BUDGET_S = 6.0        # the hook itself is killed at 10
 
 
@@ -607,40 +619,33 @@ def _commit(ref, deadline):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def merged_delete_ok(tokens):
-    """True only when `tokens` is a lone force-delete of merged local branches."""
+def merged_delete_ok(cmd):
+    """True only when `cmd` is a lone force-delete of merged local branches."""
     try:
-        if tokens[:2] != ["git", "branch"]:
+        m = MERGED_DELETE_RE.match(cmd.strip(" \n"))
+        if not m:
             return False
-        flags = [t for t in tokens[2:] if t.startswith("-")]
-        names = [t for t in tokens[2:] if not t.startswith("-")]
-        if not names or not flags or set(flags) - MERGED_DELETE_FLAGS:
-            return False
-        if not all(BRANCH_NAME_RE.match(n) for n in names):
-            return False
+        names = m.group(2).split()
         deadline = time.time() + MERGED_DELETE_BUDGET_S
-        bases = ["refs/remotes/origin/main", "refs/remotes/origin/master",
-                 "refs/heads/main", "refs/heads/master"]
         r = _run(["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
                  deadline)
-        head = r.stdout.strip()
-        if r.returncode == 0 and head.startswith("refs/remotes/origin/"):
-            bases += [head, "refs/heads/" + head[len("refs/remotes/origin/"):]]
+        base = r.stdout.strip()
+        prefix = "refs/remotes/origin/"
+        if r.returncode != 0 or not base.startswith(prefix):
+            base = ""
+        if set(names) & {"main", "master", base[len(prefix):]}:
+            return False
+        if base and not _commit(base, deadline):
+            base = ""
         has_remote = _run(["git", "config", "--get", "remote.origin.url"],
                           deadline).returncode == 0
         for name in names:
-            ref = "refs/heads/" + name
-            tip = _commit(ref, deadline)
+            tip = _commit("refs/heads/" + name, deadline)
             if not tip:
                 return False
-            merged = False
-            for base in bases:
-                if base == ref or not _commit(base, deadline):
-                    continue
-                if _run(["git", "merge-base", "--is-ancestor", tip, base],
-                        deadline).returncode == 0:
-                    merged = True
-                    break
+            merged = bool(base) and _run(
+                ["git", "merge-base", "--is-ancestor", tip, base],
+                deadline).returncode == 0
             if not merged and has_remote:
                 r = _run(["gh", "pr", "view", name, "--json",
                           "state,headRefOid"], deadline)
@@ -724,11 +729,10 @@ def main():
             sys.exit(3)
         at_cmd_position = False
 
-    # Confident path only: the paranoid re-parse never grants this.
-    if mode == "destructive" and merged_delete_ok(tokens):
-        sys.exit(0)
-
     reason = scan_segments(tokens, mode, relax)
+    # Confident path only: the paranoid re-parse never grants this.
+    if reason == BRANCH_FORCE_REASON and merged_delete_ok(cmd):
+        sys.exit(0)
     if reason:
         print(reason)
         sys.exit(2)

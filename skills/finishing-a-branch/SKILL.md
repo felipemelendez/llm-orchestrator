@@ -9,52 +9,59 @@ description: Use when a branch's work is done and tests pass, to land it through
 
 ## Short path: the pull request is reviewed and its checks are green
 
-The common case. Use it when the pull request is yours, points at `<main>`, has
-a landing verdict (Preconditions lists them), and landing is authorized (the
-laws' Landing rule, a ruling, or the user's request).
+The default with no option supplied (a supplied option always wins) when the
+pull request is yours and points at `<main>`, no other ticket builds on it, it
+has a landing verdict (Preconditions), landing is authorized (the laws' Landing
+rule, a ruling, or the user's request), and its head is the local tip
+(`gh pr view <n> --json headRefOid,isDraft` against `git rev-parse <branch>`;
+if not, push first and wait for the checks). A draft: `gh pr ready <n>` and
+write its title and body as option 1 does, before merging.
 
 1. Merge: `gh pr merge <n> --merge` once `gh pr checks <n>` is all green. Checks
    still running and required by the repository: `gh pr merge <n> --auto --merge`.
-   Do not wait: move on, and do steps 2 to 4 once it merged. Never
+   Do not wait: move on, and do steps 2 to 5 once it merged. Never
    `--delete-branch` (from a worktree it also switches and deletes locally).
 2. Confirm: `gh pr view <n> --json state` says `MERGED`.
 3. Update the base: in the checkout that holds `<main>` (`git worktree list`),
    `git pull --ff-only`; if none holds it, `git fetch origin <main>:<main>`.
-4. Delete the merged local branch: remove its worktree if marked
-   `.orch-worktree`, then `git branch -d <branch>`. After a squash merge `-d`
-   refuses; use `git branch -D <branch>`, as its own command. The plugin's guard
-   lets `-D` through only when the branch is an ancestor of the base branch
-   (`git merge-base --is-ancestor <branch> origin/<main>`) or its pull request
-   is `MERGED` at the branch's tip (`gh pr view`).
+4. Read CI on the base: `gh run list --branch <main> --limit 1`, for the merge
+   commit. Report its state as read (passed, running or failed) without
+   waiting. CI runs only on pull requests: report "CI ran on the pull request
+   only". Never write a CI result that was not read. Failed: fix it in a new
+   pull request.
+5. Delete the merged local branch: remove its worktree if marked
+   `.orch-worktree`, by `using-git-worktrees`' Cleanup (release the claim
+   first; a denied release keeps the worktree), then `git branch -d <branch>`.
+   After a squash merge `-d` refuses; use `git branch -D <branch>`, alone in
+   its command: the guard allows it only when the branch is an ancestor of the
+   origin default branch (`git merge-base --is-ancestor <branch>
+   origin/<main>`) or its pull request is `MERGED` at the branch's tip. A
+   branch checked out in the main checkout stays: say so in one line, and do
+   not switch branches there.
 
 Done. The base check is CI on the pull request and on `<main>`; the full local
-suite is not run after the merge. `<main>`'s CI red afterwards: fix it in a new
-pull request.
-
-Work that never merged is not deleted, and destructive git on unmerged work
-needs the owner (option 4).
+suite is not run after the merge. Work that never merged is not deleted, and
+destructive git on unmerged work needs the owner (option 4).
 
 The longer procedure below is for the rest:
 
 - **No CI in the project.** After the merge, run the full suite on `<main>`,
   one suite at a time. Red: stop and report.
 - **Checks red.** Never merge red; fix the branch first.
-- **No pull request yet, a conflict with the base, or a stacked ticket.** Option 1.
-- **Several tickets that build on each other.**
+- **No pull request yet, or a conflict with the base.** Option 1.
+- **Several tickets that build on each other.** Option 1, by
   [references/landing-rules.md](references/landing-rules.md): a landing verdict
-  is landed now, never held for a sibling; nothing new is committed on that
-  head; after the merge, `origin/<main>` is merged into your own still-open
-  branches, bottom up. The landing board at session start lists what is waiting.
+  is landed now, never held for a sibling, and nothing new is committed on
+  that head.
 
 ## Proportional cadence
 
-For enabled `workflow: proportional`, finish the cadence's selected path.
-Reuse valid checks; validate changed inputs. Land by the short path or option 1
-without a menu when the laws' Landing rule or the user authorizes it; that rule
-is the authorization commit, push, merge and discard need. After consumers stop
-and work is preserved, finish resources through the task helper: clean
-disposable copies; retain unique/dirty/active work and report its path. Stop
-here; the preconditions below are for projects without an enabled cadence.
+For enabled `workflow: proportional`, finish the cadence's selected path,
+reusing valid checks. Land by the short path or option 1 without a menu when
+the laws' Landing rule or the user authorizes it. After consumers stop and
+work is preserved, finish resources through the task helper: clean disposable
+copies; retain unique/dirty/active work and report its path. Stop here; the
+preconditions below are for projects without an enabled cadence.
 
 ## Preconditions
 
@@ -66,13 +73,13 @@ Before the longer procedure:
   orch_lib() { local n="$1" p; for p in "${CLAUDE_PLUGIN_ROOT:-}/scripts/lib/$n" "$HOME/.claude/llm-orchestrator/scripts/lib/$n" "$(pwd)/.claude/scripts/lib/$n"; do [ -f "$p" ] && { printf '%s\n' "$p"; return; }; done; find "$HOME/.claude/plugins" -name "$n" -path '*llm-orchestrator*' 2>/dev/null | sort -V | tail -1; }
   L=$(orch_lib orch-detect.sh) && . "$L" && orch_regression_check <project-dir>
   ```
-  `0`: passes, or no green baseline. `1`: a previously green suite now fails; refuse to merge or open a PR and fix that first. `2`: unknown; stderr says whether no baseline was recorded (say so and continue on `/llm-orchestrator:verify`) or no test command is detected anymore (a blocker: find what removed it).
+  `0`: passes. `1`: a green suite now fails; fix that before any merge or PR. `2`: stderr says whether no baseline was recorded (say so and continue) or no test command is detected anymore (a blocker).
 
 If any precondition is false, do that first.
 
 ## Options
 
-An option the user supplied is honoured first (discard still needs the literal confirmation). With none supplied and landing authorized, take option 1 without the menu. Only when neither applies, present it.
+An option the user supplied is honoured first (discard still needs the literal confirmation). With none and landing authorized, take the short path or option 1 without the menu; otherwise present it.
 
 ```
 1. Push and open PR (default)
@@ -110,25 +117,25 @@ push with `git push origin HEAD:refs/heads/<new-branch>`.
 - **Merge** only when authorized and the PR's own `baseRefName` is the default branch:
   when the repository requires its checks before a merge (branch protection or a
   ruleset), `gh pr merge <n> --auto --merge`; otherwise, or when auto-merge is off,
-  `gh pr merge <n> --merge` once `gh pr checks <n>` is all green. Then the short path's
-  steps 2 to 4 (rule 5's session-start catch-up does them otherwise). If the queue drops
-  it or a check fails, fix it and turn auto-merge on again. With the repository setting
-  `delete-branch-on-merge` on, GitHub points the PRs stacked on `<branch>` at `<main>`;
-  otherwise their owners retarget their own PRs (rule 5).
+  `gh pr merge <n> --merge` once the checks are green. Then the short path's steps 2
+  to 5 (rule 5's session-start catch-up does them otherwise). A dropped queue entry or
+  failed check: fix it, turn auto-merge on again. With `delete-branch-on-merge` on,
+  GitHub points the PRs stacked on `<branch>` at `<main>`; otherwise their owners
+  retarget their own PRs (rule 5).
 - Many tickets: one PR at a time. After each merge, fetch and merge `origin/<main>` into
   each still-open branch you own that builds on `<main>`, then each updated parent into
   its stacked children, and run the checks (rule 5).
 - Not authorized to merge: stop after opening, report the URL, keep the worktree.
 
 ### 2. Merge locally (opt-out)
-- Only when the user chose it; it suits a repository with no remote. A ticket stacked on
-  an open branch, or one with an open PR, is never merged locally: refuse and offer
-  option 1 (rule 3).
+- Only when the user chose it. A ticket stacked on an open branch, or one with an open
+  PR, is never merged locally: refuse and offer option 1 (rule 3).
 - `git checkout <base>`, `git pull --ff-only` when a remote exists, then
   `git merge --no-ff <branch>`.
 - Run the suite on the merged tree: nothing else checks it. If it fails, stop, leave the
   branch and worktree where they are and report; nothing was pushed.
-- Once green: remove a worktree marked `.orch-worktree`, then `git branch -d <branch>`.
+- Only once green: offer cleanup if the branch lived in a worktree marked
+  `.orch-worktree`, then `git branch -d <branch>`.
 
 ### 3. Keep
 - No-op. Print where the branch and worktree live.
@@ -136,10 +143,9 @@ push with `git push origin HEAD:refs/heads/<new-branch>`.
 ### 4. Discard
 - Require the user to type the word `discard` literally.
 - Only then, from the ticket's own worktree: `git switch --detach`, then hand the person
-  `git branch -D <branch>` to run, saying what it deletes and why only they can: the guard
-  refuses it for unmerged work. From anywhere else they remove the marked worktree first;
-  never a checkout of `<base>` by bare name, which can create a tracking copy of another
-  owner's branch.
+  `git branch -D <branch>` to run (the guard refuses it for unmerged work). From anywhere
+  else they remove the marked worktree first; never a checkout of `<base>` by bare name,
+  which can create a tracking copy of another owner's branch.
 - A PR you own: `gh pr close <n>`, never with its delete-branch flag (someone else's:
   leave it). When `gh pr list --base <branch>` is empty, hand the person the remote
   deletion too; otherwise comment on each stacked PR that its base was discarded, since
@@ -152,7 +158,7 @@ push with `git push origin HEAD:refs/heads/<new-branch>`.
 Changed:
 - Merged PR #142 with a merge commit; pulled main; deleted feat/x
 Verify:
-- CI on PR #142 and on main → <result>   (no CI: <full suite on main> → <result line>)
+- CI on PR #142: passed; on main: <passed | running | failed, as read>   (no CI: <full suite on main> → <result line>)
 Next:
 - PR for the next ticket, or none.
 ```

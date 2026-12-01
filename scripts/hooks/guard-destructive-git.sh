@@ -301,11 +301,11 @@ if [[ -z "${reason}" ]] && grep -qE 'git([[:space:]]+-[^[:space:]]+)*[[:space:]]
 fi
 
 # --- git branch -D / --delete --force. The classifier above allows this one
-# for a branch that is already merged (an ancestor of the base branch, or its
+# for a branch that is already merged (an ancestor of the origin default, or its
 # pull request MERGED at the branch's tip) when it is the whole command; that
 # check needs python3, so this fallback keeps blocking every force-delete.
 if [[ -z "${reason}" ]] && grep -qE 'git([[:space:]]+-[^[:space:]]+)*[[:space:]]+branch[^&|;]*(-D|--delete[[:space:]]+--force|-[a-zA-Z]*D)' <<< "${SCAN}"; then
-  reason="git branch -D — force-deletes a branch, dropping unmerged commits (allowed only as a command on its own, for a local branch already merged into the base branch or whose pull request is MERGED at its tip)"
+  reason="git branch -D — force-deletes a branch, dropping unmerged commits (the merged-branch exemption needs python3 and a command the classifier can parse, so on this path every force-delete is refused)"
 fi
 
 # --- git worktree remove --force

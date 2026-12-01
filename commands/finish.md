@@ -15,12 +15,14 @@ If preconditions are not met, stop and report which one. If they are met, this
 runs now: a landing verdict is landed in the session it arrives, never held
 for a sibling (`finishing-a-branch`'s `references/landing-rules.md`).
 
-Short path: when the branch's pull request is already open against the default
-branch, reviewed, and its checks are green or running, and landing is
-authorized, follow the skill's short path (merge, confirm, update the base,
-delete the merged local branch) and go to step 6. CI on the pull request and on
-the default branch is the base check; the full local suite is not run after
-the merge.
+Short path: an option named in `$ARGUMENTS` always wins. With none, when the
+branch's pull request is already open against the default branch, reviewed,
+at the local tip, with checks green or running, no other ticket builds on it
+(tickets that build on each other go through option 1 and the landing rules),
+and landing is authorized, follow the skill's short path (merge, confirm,
+update the base, read CI on the base, delete the merged local branch) and go
+to step 6. CI on the pull request and on the default branch is the base
+check; the full local suite is not run after the merge.
 
 Steps:
 
@@ -62,7 +64,7 @@ Steps:
 
 ```
 Changed:
-- <pushed and opened PR #N | merged PR #N; CI on <main>: <result> | merged locally | kept | discarded>
+- <pushed and opened PR #N | merged PR #N; CI on <main>: <passed | running | failed, as read; or "CI ran on the pull request only"> | merged locally | kept | discarded>
 - <worktree cleaned up | preserved>
 Next:
 - <next step>
