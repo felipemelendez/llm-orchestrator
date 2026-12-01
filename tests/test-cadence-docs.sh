@@ -60,7 +60,6 @@ SEAL=$(grep -rInE -- "$SEAL_RE" "$ROOT/skills" "$ROOT/scripts" "$ROOT/commands" 
          "$ROOT/docs/install.md" "$ROOT/docs/codex.md" "$ROOT/docs/cadence-evidence.md" \
          "$ROOT/tests/README.md" 2>/dev/null \
        | grep -v 'skills/cadence/scripts/cadence-init.sh' \
-       | grep -v 'skills/cadence/scripts/cadence-ruling.sh' \
        | grep -v 'scripts/lib/codex-old-hooks.py' \
        | grep -v 'scripts/install.sh:.*echo scripts/')
 [ -z "$SEAL" ] && ok "no shipped text describes the seal as live" \
@@ -91,7 +90,6 @@ CLAIMS=$(grep -rInE -- "$CLAIM_RE" "$ROOT/skills" "$ROOT/scripts" "$ROOT/command
            "$ROOT/templates" "$ROOT/output-styles" "$ROOT/hooks" "$ROOT/README.md" "$ROOT/ARCHITECTURE.md" \
            "$ROOT/docs/install.md" "$ROOT/docs/codex.md" "$ROOT/docs/cadence-evidence.md" \
            "$ROOT/tests/README.md" "$ROOT/tests/evals/cases" 2>/dev/null \
-         | grep -v 'skills/cadence/scripts/cadence-ruling.sh' \
          | grep -v 'scripts/install.sh.*commit-msg' )
 [ -z "$CLAIMS" ] && ok "no shipped text claims a removed piece is live" \
   || fail "removed-piece claims" "$(printf '%s\n' "$CLAIMS" | cut -c1-160)"
