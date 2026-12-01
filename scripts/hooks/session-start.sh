@@ -32,7 +32,7 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 MAX_CHARS="${ORCH_SESSION_MAX_CHARS:-8000}"
 
 # Read the hook event JSON from stdin to detect the session source. SessionStart
-# fires with source in {startup, clear, compact, resume}. When source==compact,
+# fires with source in {startup, clear, compact, resume, fork}. When source==compact,
 # this is the first turn AFTER native compaction — the moment to advise the
 # controller that the in-flight narrative is lossy. A PreCompact hook exists,
 # but carries no additionalContext in hookSpecificOutput — it can block
@@ -46,7 +46,7 @@ INPUT=""
 # is the real value. (This takes the first enum-valued "source" in the payload;
 # it does not anchor to the top level — fine because the payload does not nest
 # another enum-valued source.)
-SOURCE=$(printf '%s' "${INPUT}" | grep -oE '"source"[[:space:]]*:[[:space:]]*"(startup|clear|compact|resume)"' | sed 's/.*"\([^"]*\)"$/\1/' | head -1)
+SOURCE=$(printf '%s' "${INPUT}" | grep -oE '"source"[[:space:]]*:[[:space:]]*"(startup|clear|compact|resume|fork)"' | sed 's/.*"\([^"]*\)"$/\1/' | head -1)
 
 # Retention pruning, once per session: only on a real start, not on clear,
 # compact or resume, and never in a dry run. (It used to run at every turn end.)

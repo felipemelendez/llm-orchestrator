@@ -22,6 +22,7 @@ fail() { printf '  %s✗%s %s\n    %s\n' "$RED" "$RESET" "$1" "${2:-}"; FAIL=$((
 TMP="$(mktemp -d)"
 trap 'cd /; rm -rf "${TMP}"' EXIT
 export ORCH_HOME="${TMP}/orch"
+export HOME="${TMP}/home"; mkdir -p "${HOME}"   # the built-in account chooser reads ~/.claude*: never the real ones
 unset CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR ORCH_LANE_ENV ORCH_LANE ORCH_LEAD   # this suite may itself run inside a session
 REPO="${TMP}/repo"
 mkdir -p "${REPO}" "${TMP}/bin"
@@ -217,6 +218,7 @@ out="$(run done T1 2>&1)"; rc=$?
 [[ -f "${LANES}/done/T1.task" && ! -f "${LANES}/T1.task" ]] && grep -qx 'status: landed' "${LANES}/done/T1.task" \
   && ok "task marked landed and moved to done/" || fail "done file"
 [[ ! -d "${ORCH_HOME}/sessions/${HASH}/owners/T1" ]] && ok "worktree claim released" || fail "claim released"
+! git show-ref --verify --quiet refs/heads/orch/lanes/T1 && [[ "$out" != *"kept the local branch"* ]] && ok "done deletes the merged lane branch" || fail "done branch" "$out"
 st="$(run status 2>&1)"
 [[ "$(printf '%s\n' "$st" | tail -n 1)" == "ready and unassigned: T2, T3" ]] && ok "T2 is ready once T1 landed" || fail "after done" "$st"
 run done T3 --dropped >/dev/null 2>&1
@@ -400,12 +402,12 @@ st="$(CLAUDE_CODE_SESSION_ID=lead-two run status 2>&1)"
   && ok "the recorded lead is not told so, and status still ends with the ready line" || fail "current lead" "$st"
 cp "${TMP}/agents.json" "${TMP}/agents.keep"
 echo '[{"id":"lead-two","sessionId":"lead-two","name":"two","kind":"interactive","state":"working","pid":9}]' > "${TMP}/agents.json"
-for c in "start L2" "fix L1 x" "restart L1" "done L1"; do
+for c in "fix L1 x" "restart L1" "done L1"; do
   : > "${TMP}/calls.log"
   # shellcheck disable=SC2086
   err="$(CLAUDE_CODE_SESSION_ID=lead-one run $c 2>&1)"; rc=$?
   [[ $rc -ne 0 && "$err" == *"not the recorded lead (lead-two)"* ]] && ! grep -qv '^CALL \[agents\]' "${TMP}/calls.log" \
-    && ok "while the recorded lead is running, another session is refused: ${c%% *}" || fail "retired ${c%% *}" "rc=$rc $err"
+    && ok "a session that is not the recorded lead is refused: ${c%% *}" || fail "retired ${c%% *}" "rc=$rc $err"
 done
 cp "${TMP}/agents.keep" "${TMP}/agents.json"
 err="$(ORCH_LANE=L1 CLAUDE_CODE_SESSION_ID=lane-sess run takeover 2>&1)"; rc=$?
@@ -426,11 +428,10 @@ run lead-stalled --from-lane L1 >/dev/null 2>&1
 ! grep -q '\[--bg\]' "${TMP}/calls.log" && ok "a listing that is not JSON counts as alive: nothing is started" || fail "lead listing unreadable" "$(cat "${TMP}/calls.log")"
 echo '[]' > "${TMP}/agents.json"
 mkdir "${LANES}/lead-restart.claim"
-( sleep 1; printf 'session: 99999999-zzzz\nname: lead-b\nsince: x\nconfig_dir: default\ntried: default\n' > "${LANES}/lead" ) &
-out="$(run lead-stalled --from-lane L1 2>&1)"; wait
+out="$(run lead-stalled --from-lane L1 2>&1)"
 rmdir "${LANES}/lead-restart.claim"
-[[ "$out" == "lead: lead-b (session 99999999-zzzz)" ]] && ! grep -q '\[--bg\]' "${TMP}/calls.log" \
-  && ok "a second lane does not start a second lead: it waits for the first one's and prints it" || fail "lead claim" "$out"
+[[ "$out" == "lead:"*"11111111-aaaa"* ]] && ! grep -q '\[--bg\]' "${TMP}/calls.log" \
+  && ok "a second lane does not start a second lead: it prints the lead on record at once" || fail "lead claim" "$out"
 echo 22222222 > "${TMP}/next-id"; : > "${TMP}/calls.log"; : > "${TMP}/notify.log"
 out="$(ORCH_LANE=L1 run lead-stalled --from-lane L1 2>&1)"
 grep -q '^CALL \[--bg\] \[--name\] \[lead\]' "${TMP}/calls.log" && ! grep -q '^CALL \[--bg\] \[--name\] \[lead\].* LANE=' "${TMP}/calls.log" \
@@ -513,8 +514,7 @@ ORCH_LANE=P0 CLAUDE_CODE_SESSION_ID=eeeeeeee-lane run add P0 "from a lane" >/dev
 out="$(CLAUDE_CODE_SESSION_ID="${PSID}" run add P1 "Plain" 2>&1)"
 grep -qx "session: ${PSID}" "${LANES}/lead" && grep -qx 'name: repo-f9' "${LANES}/lead" && [[ "$out" == *"lead is now session ${PSID} (name: repo-f9)"*"added P1"* ]] \
   && ok "the first add records the calling session and its default name as the lead" || fail "plain lead" "$out $(cat "${LANES}/lead" 2>&1)"
-CLAUDE_CODE_SESSION_ID=other-session run add P2 "Second" >/dev/null 2>&1
-grep -qx "session: ${PSID}" "${LANES}/lead" && ok "a later add from another session leaves the recorded lead" || fail "lead kept" "$(cat "${LANES}/lead")"
+CLAUDE_CODE_SESSION_ID="${PSID}" run add P2 "Second" >/dev/null 2>&1
 [[ "$(CLAUDE_CODE_SESSION_ID="${PSID}" run status 2>&1 | head -n 1)" == "lead: session ${PSID} (name: repo-f9)" ]] && ok "status names the lead by session and name" || fail "status name"
 echo bbbb0001 > "${TMP}/next-id"; : > "${TMP}/calls.log"
 CLAUDE_CODE_SESSION_ID="${PSID}" run start P1 >/dev/null 2>&1
@@ -543,16 +543,47 @@ echo '[{"id":"d0d0d0d0","sessionId":"'"$(sed -n 's/^session: //p' "${LANES}/P1.t
 CLAUDE_CODE_SESSION_ID="$(sed -n 's/^session: //p' "${LANES}/lead")" run fix P1 "red" >/dev/null 2>&1
 grep -qx 'note: ' "${LANES}/P1.task" && ok "fix clears the question" || fail "fix clears note" "$(cat "${LANES}/P1.task")"
 echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
-echo '[]' > "${TMP}/agents.json"
 out="$(CLAUDE_CODE_SESSION_ID=fresh-0001 run add P3 "Later" 2>&1)"
-grep -qx 'session: fresh-0001' "${LANES}/lead" && [[ "$out" == *"added P3"* ]] && ok "the recorded lead is no longer running: a plain session that adds a task becomes the lead" || fail "stale lead add" "$out"
-echo "[${PLAIN}]" > "${TMP}/agents.json"
-CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null; echo '[]' > "${TMP}/agents.json"; echo bbbb0003 > "${TMP}/next-id"
+grep -qx 'session: fresh-0001' "${LANES}/lead" && [[ "$out" == *"lead is now session fresh-0001"*"the earlier lead ${PSID} is retired"*"added P3"* ]] \
+  && ok "a new session that adds a task becomes the lead while the earlier lead is still open, and says so" || fail "second session add" "$out"
+echo bbbb0003 > "${TMP}/next-id"
 out="$(CLAUDE_CODE_SESSION_ID=fresh-0002 run start P3 2>&1)"
-grep -qx 'session: fresh-0002' "${LANES}/lead" && grep -qx 'status: running' "${LANES}/P3.task" && ok "and one that starts a task is not refused over the stale record" || fail "stale lead start" "$out"
+grep -qx 'session: fresh-0002' "${LANES}/lead" && grep -qx 'status: running' "${LANES}/P3.task" && ok "and one that starts a task is not refused either" || fail "second session start" "$out"
+err="$(CLAUDE_CODE_SESSION_ID=fresh-0001 run fix P3 x 2>&1)"; [[ $? -ne 0 && "$err" == *"not the recorded lead (fresh-0002)"* ]] && grep -qx 'session: fresh-0002' "${LANES}/lead" \
+  && ok "the session it retired is refused by fix and does not take the lead back" || fail "retired fix" "$err"
+( cd .worktrees/P3 && echo x > p3.txt && git add p3.txt && git commit -qm p3 )
+echo '[{"number":31,"state":"MERGED","isDraft":false}]' > "${TMP}/pr.json"
+out="$(CLAUDE_CODE_SESSION_ID=fresh-0002 run done P3 2>&1)"; echo '[]' > "${TMP}/pr.json"
+[[ "$out" == *"landed P3"*"kept the local branch orch/lanes/P3"* ]] && git show-ref --verify --quiet refs/heads/orch/lanes/P3 \
+  && ok "done keeps a branch git does not see as merged, and says so in one line" || fail "done keeps branch" "$out"
 echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
 grep -q 'lead: <name> (session <id>)' "${ROOT}/skills/lanes/references/lane.md" && ! grep -q 'session named `lead`' "${ROOT}/skills/lanes/references/lane.md" \
   && ok "the lane page sends the hand-in to that printed name, not to a session named lead" || fail "lane page name"
+
+printf '\n%s== accounts with no setup ==%s\n' "$DIM" "$RESET"
+# ~/.claude is in use; .claude-two has the plugin; .claude-three does not; .claude-junk is no account folder.
+mkdir -p "${HOME}/.claude" "${HOME}/.claude-two" "${HOME}/.claude-three" "${HOME}/.claude-junk"
+echo '{"enabledPlugins":{"llm-orchestrator@llm-orchestrator":true}}' > "${HOME}/.claude/settings.json"
+cp "${HOME}/.claude/settings.json" "${HOME}/.claude-two/settings.json"
+echo '{"enabledPlugins":{"llm-orchestrator@llm-orchestrator":false,"other@x":true}}' > "${HOME}/.claude-three/settings.json"
+echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null
+echo cccc0001 > "${TMP}/next-id"; : > "${TMP}/calls.log"
+CLAUDE_CODE_SESSION_ID="${PSID}" run start P0 >/dev/null 2>&1
+grep -qx 'config_dir: default' "${LANES}/P0.task" && ok "a first start stays on the lead's account" || fail "default start" "$(cat "${TMP}/calls.log")"
+P0HOOK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["StopFailure"][0]["hooks"][0]["command"])' "${LANES}/P0.settings.json")"
+echo cccc0002 > "${TMP}/next-id"
+( cd .worktrees/P0 && printf '{"session_id":"cccc0001-7de3-4c00-8de8-37be4133bd33"}' | env -i HOME="${HOME}" PATH="${PATH}" STUB_DIR="${TMP}" ORCH_HOME="${ORCH_HOME}" ORCH_LANE=P0 bash -c "${P0HOOK}" )
+wait_for 'grep -qx "config_dir: ${HOME}/.claude-two" "${LANES}/P0.task"' && grep -qx 'status: running' "${LANES}/P0.task" \
+  && ok "with no ORCH_LANE_ENV, a lane at its limit restarts on the next account folder that has the plugin" || fail "default lane account" "$(cat "${LANES}/P0.task")"
+echo cccc0003 > "${TMP}/next-id"
+( cd .worktrees/P0 && printf '{"session_id":"cccc0002-7de3-4c00-8de8-37be4133bd33"}' | env -i HOME="${HOME}" PATH="${PATH}" STUB_DIR="${TMP}" ORCH_HOME="${ORCH_HOME}" ORCH_LANE=P0 bash -c "${P0HOOK}" )
+wait_for 'grep -q "^Lane P0 (from a lane) met its usage limit and was not restarted" "${TMP}/notify.log"' && grep -qx 'status: at-limit' "${LANES}/P0.task" \
+  && ok "folders already tried, without the plugin or without settings are not offered" || fail "default account exhausted" "$(cat "${LANES}/P0.task" "${TMP}/notify.log")"
+echo cccc0004 > "${TMP}/next-id"
+printf '{"session_id":"%s","error":"rate_limit"}' "${PSID}" | run lead-stalled
+wait_for 'grep -qx "config_dir: ${HOME}/.claude-two" "${LANES}/lead"' && grep -qx 'name: lead' "${LANES}/lead" \
+  && ok "with no ORCH_LANE_ENV, a lead at its limit is replaced on the next account folder" || fail "default lead account" "$(cat "${LANES}/lead")"
+echo "[${PLAIN}]" > "${TMP}/agents.json"; CLAUDE_CODE_SESSION_ID="${PSID}" run takeover >/dev/null; rm -rf "${HOME}/.claude-two"
 
 printf '\n%s== the plugin hook ==%s\n' "$DIM" "$RESET"
 PHOOK="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["StopFailure"][0]["hooks"][0]["command"])' "${ROOT}/hooks/hooks.json")"
