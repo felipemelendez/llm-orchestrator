@@ -2971,11 +2971,13 @@ def command_wait(args):
             if (run_dir / "review.json").exists():
                 continue
             print(json.dumps({"status": "crashed", "verdict": "INCOMPLETE", "run_dir": str(run_dir),
-                              "reason": "the run stopped without writing review.json; start a new run"}))
+                              "reason": "the run stopped without writing review.json; start a new run",
+                              **round_fields(run_dir)}))
             return 1
         if time.monotonic() >= deadline:
             print(json.dumps({"status": "running", "run_dir": str(run_dir),
-                              "next": f"orch-review.py wait {run_dir} --seconds {args.seconds}"}))
+                              "next": f"orch-review.py wait {run_dir} --seconds {args.seconds}",
+                              **round_fields(run_dir)}))
             return 3
         time.sleep(1)
 
@@ -3012,7 +3014,7 @@ def findings_markdown(review, rounds=None):
     findings = review.get("findings") or []
     out = [f"# Review {review.get('run_id')}: {review.get('verdict_line') or review.get('verdict')}", ""]
     if rounds:
-        out += [f"Round {rounds['round']} on this change. {rounds.get('round_bound', '')}".rstrip(), ""]
+        out += [f"round: {rounds['round']}"] + [rounds[key] for key in ("round_bound",) if key in rounds] + [""]
     out.append(f"{review.get('path')} review against {review.get('base')}, reviewers "
                f"{', '.join(review.get('reviewers') or []) or 'none'}, {len(findings)} finding(s).")
     for reason in review.get("incomplete_reasons") or []:
@@ -3198,7 +3200,9 @@ def command_record(args):
             if not (isinstance(entry.get("reason"), str) and entry["reason"].strip()):
                 own.append("dropped needs the reason it has no reproduction and no realistic trigger "
                            "(\"reason\": \"<why>\")")
-            if not why and deferred_only_by_the_person(review, found) and entry.get("person_approved") is not True:
+            # The prover's claim counts too: a reviewer's words may describe a privacy problem without the word.
+            sensitive = deferred_only_by_the_person(review, found) or SENSITIVE.search(str(found.get("claim") or ""))
+            if not why and sensitive and entry.get("person_approved") is not True:
                 own.append("a security, privacy or data-integrity finding is dropped only when the person said so "
                            "(person_approved: true)")
         elif kind == "ignored":

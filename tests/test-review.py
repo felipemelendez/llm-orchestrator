@@ -1759,7 +1759,19 @@ class ReviewTests(unittest.TestCase):
             self.assertIn("--new-change", printed["round_bound"])
         shown = self.invoke("findings", str(run_dir), check_rc=0).stdout
         self.assertTrue(shown.startswith("# Review "), shown[:200])
-        self.assertEqual(shown.splitlines()[2][:54], "Round 3 on this change. Two rounds have already failed")
+        self.assertEqual(shown.splitlines()[2], "round: 3")
+        self.assertEqual(shown.splitlines()[3], MOD.ROUND_BOUND)
+        # A poll of a run still going, or of one that died, names the round too.
+        (run_dir / "review.json").rename(run_dir / "review.kept")
+        for pid, status in ((os.getpid(), "running"), (None, "crashed")):
+            if pid is None:
+                dead = subprocess.Popen(["true"])
+                dead.wait()
+                pid = dead.pid
+            (run_dir / "pid").write_text(str(pid))
+            printed = json.loads(self.invoke("wait", str(run_dir), "--seconds", "0").stdout)
+            self.assertEqual((printed["status"], printed["round"]), (status, 3))
+            self.assertEqual(printed["round_bound"], MOD.ROUND_BOUND)
         self.review()
         self.assertEqual(self.printed["round"], 4)
 
@@ -1779,7 +1791,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.printed["round"], 3)
         self.review()
         self.assertEqual(self.printed["round"], 1)
-        self.assertIn("\nRound 1 on this change.\n", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
+        self.assertIn("\nround: 1\n\n", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
 
     def test_rounds_new_change_counts_from_one_and_another_branch_has_its_own_count(self):
         self.failing()
@@ -1801,7 +1813,7 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(self.review()["verdict"], "NOT-READY")
             self.assertNotIn("round", self.printed)
         self.assertFalse((self.home / "state/llm-orchestrator/review-rounds").exists())
-        self.assertNotIn("\nRound ", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
+        self.assertNotIn("\nround: ", self.invoke("findings", str(self.run_dir), check_rc=0).stdout)
 
     # R12, R13
     def test_r12_a_prover_ranked_serious_without_repro_is_incomplete(self):
@@ -2529,6 +2541,24 @@ class ReviewTests(unittest.TestCase):
         dispositions.write_text(json.dumps({"code-review-1": dropped, "code-review-2": fixed}))
         self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
         self.assertEqual(self.outcome_rows()[1]["disposition"], "dropped")
+
+    def test_dropped_on_an_unranked_finding_the_prover_calls_privacy_needs_the_person(self):
+        # PR #75, codex-review-1: the reviewer's words need not carry the word the prover's claim does.
+        self.reviewer("claude", code_finding(summary="debug output may include personal email addresses"))
+        self.prove({"code-review-1": proof(rank="unknown", repro={"command": "true", "patch": FIX},
+                                           claim="Privacy: the debug log writes user email addresses")})
+        review = self.review()
+        self.assertFalse(review["security"])
+        self.assertFalse(MOD.deferred_only_by_the_person(review, review["findings"][0]))
+        dispositions = self.root / "dispositions.json"
+        dropped = {"disposition": "dropped", "reason": "no user meets it"}
+        dispositions.write_text(json.dumps({"code-review-1": dropped}))
+        result = self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code-review-1: a security, privacy or data-integrity finding is dropped only when the person "
+                      "said so", result.stderr)
+        dispositions.write_text(json.dumps({"code-review-1": dict(dropped, person_approved=True)}))
+        self.invoke("record", str(self.run_dir), "--dispositions", str(dispositions), check_rc=0)
 
     def test_r23_follow_up_is_refused_for_a_mild_finding_and_for_a_repro_that_never_ran(self):
         self.scenario["codex"]["sandbox"] = False
