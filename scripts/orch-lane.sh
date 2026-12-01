@@ -87,6 +87,8 @@ is_lead() {
 }
 require_lead() {
   [[ -z "${AUTO:-}" ]] || return 0   # the script's own restart of a lane at its limit
+  # A recorded lead that is no longer running never refuses anyone: the caller takes its place.
+  is_lead || lead_alive "$(get "${LANES}/lead" session)" "$(get "${LANES}/lead" config_dir)" || ensure_lead
   is_lead || die "this session is not the recorded lead ($(get "${LANES}/lead" session)): it does nothing with lane messages. To take over: orch-lane.sh takeover"
 }
 
@@ -517,7 +519,7 @@ record_lead() {
 # ensure_lead: the lead is whoever the owner gives lane work to. `add` and
 # `start` record the calling session, taking over from any other recorded
 # lead, running or not, and say so; a lane never is recorded. `fix`, `restart`
-# and `done` do not: there a session that is not the lead is refused.
+# and `done` refuse another session only while the recorded lead is running.
 ensure_lead() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" && -z "${ORCH_LANE:-}" ]] || return 0
   is_lead && [[ -n "$(get "${LANES}/lead" session)" ]] || cmd_takeover

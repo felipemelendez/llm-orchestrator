@@ -201,8 +201,8 @@ while IFS= read -r dir; do
     # fresh session takes over, and the bypass-mode note (Felipe: "I just want to be able to start Claude").
     # 2026-11-30: +21 (842 to 863): an interactive lead is never stopped on an API error (Felipe).
     # 2026-11-30: -10 (863 to 853): lead recovery reduced to two paths; `lead-off` and resume removed.
-    # 2026-11-30: +31 (853 to 884): accounts with no setup, `add`/`start` take the lead, `done` deletes the branch.
-    lanes)                         limit=884   ;;
+    # 2026-11-30: +42 (853 to 895): accounts with no setup, `add`/`start` take the lead, a lead that is gone never refuses, `done` deletes the branch.
+    lanes)                         limit=895   ;;
     *)                              limit=500  ;;
   esac
   if (( body_words > limit )); then
