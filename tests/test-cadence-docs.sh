@@ -66,8 +66,16 @@ SEAL=$(grep -rInE -- "$SEAL_RE" "$ROOT/skills" "$ROOT/scripts" "$ROOT/commands" 
 [ -z "$SEAL" ] && ok "no shipped text describes the seal as live" \
   || fail "seal text" "still written in: $(printf '%s\n' "$SEAL" | cut -d: -f1,2 | tr '\n' ' ')"
 for f in skills/cadence/scripts/orch-cadence-check.sh skills/cadence/references/commit-msg \
-         scripts/hooks/orch-cadence-stop.sh scripts/hooks/codex-cadence-adapter.sh; do
+         scripts/hooks/codex-cadence-adapter.sh; do
   [ ! -e "$ROOT/$f" ] && ok "$f is gone" || fail "$f" "the seal's file still ships"
+done
+# Three removed Stop hooks stay as do-nothing stubs until 2026-12-14: a session
+# opened before the release that removed them still calls them every turn.
+for f in orch-cadence-stop orch-stop orch-retry-cap; do
+  [ "$(grep -vE '^(#|$)' "$ROOT/scripts/hooks/$f.sh" 2>/dev/null)" = "exit 0" ] \
+    && ok "scripts/hooks/$f.sh is a do-nothing stub" || fail "scripts/hooks/$f.sh" "missing, or it does more than exit 0"
+  grep -qF "$f.sh" "$ROOT/hooks/hooks.json" && fail "hooks.json: $f" "still wires the removed hook" \
+    || ok "hooks.json does not wire $f.sh"
 done
 grep -qF 'orch-cadence-stop' "$ROOT/hooks/hooks.json" && fail "hooks.json" "still wires the end-of-turn lock check" \
   || ok "hooks.json wires no end-of-turn lock check"

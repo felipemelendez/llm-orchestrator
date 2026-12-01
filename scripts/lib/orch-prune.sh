@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # LLM Orchestrator session-start housekeeping. Run once per session by
 # scripts/hooks/session-start.sh, on source "startup" only and not in a dry
-# run (all of it used to run at every turn end, in the removed orch-stop.sh).
+# run (all of it used to run at every turn end, in orch-stop.sh, now a stub).
 # Deletes by age, under ${ORCH_HOME:-~/.llm-orchestrator}:
 #   memory/.trash/*.md, toolchain/, architecture/   ORCH_SESSION_RETENTION_DAYS (default 90)
 #   research/cache/*.md   ORCH_RESEARCH_RETENTION_DAYS (default 30), or the

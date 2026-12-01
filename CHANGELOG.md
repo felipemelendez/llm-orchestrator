@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [S
 
 ## [Unreleased]
 
-- **The stale-lock sweep and the worktree-record cleanup run once per session, not every turn.** They moved from the `Stop` hook `orch-stop.sh`, which is removed, into `scripts/lib/orch-prune.sh`, which `session-start.sh` runs on a real start; `ORCH_DISABLED_HOOKS=orch-stop` still turns them off.
+- **The stale-lock sweep and the worktree-record cleanup run once per session, not every turn.** They moved from the `Stop` hook `orch-stop.sh`, which is no longer wired, into `scripts/lib/orch-prune.sh`, which `session-start.sh` runs on a real start; `ORCH_DISABLED_HOOKS=orch-stop` still turns them off. `orch-stop.sh`, `orch-cadence-stop.sh` and `orch-retry-cap.sh` stay until 2026-12-14 as do-nothing stubs, so a session opened before the upgrade stops printing "Stop hook failed ... No such file" every turn.
 
 ## [0.23.0] - 2026-11-30 — plain claude start, rules change in chat, less machinery
 
