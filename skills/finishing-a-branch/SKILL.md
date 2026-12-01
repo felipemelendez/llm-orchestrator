@@ -17,9 +17,10 @@ rule, a ruling, or the user's request), and its head is the local tip
 if not, push first and wait for the checks). A draft: `gh pr ready <n>` and
 write its title and body as option 1 does, before merging.
 
-1. Merge: `gh pr merge <n> --merge` once `gh pr checks <n>` is all green. Checks
-   still running and required by the repository: `gh pr merge <n> --auto --merge`.
-   Do not wait: move on, and do steps 2 to 5 once it merged. Never
+1. Merge: `gh pr merge <n> --merge` once `gh pr checks <n> --watch` ends green.
+   Checks running and required (`gh api repos/{owner}/{repo}/branches/<main>/protection`
+   lists them): `gh pr merge <n> --auto --merge`; unrequired, `--auto` merges at
+   once, unchecked. Do not wait: do steps 2 to 5 once it merged. Never
    `--delete-branch` (from a worktree it also switches and deletes locally).
 2. Confirm: `gh pr view <n> --json state` says `MERGED`.
 3. Update the base: in the checkout that holds `<main>` (`git worktree list`),

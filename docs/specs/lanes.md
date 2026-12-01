@@ -76,6 +76,11 @@ Proven by one live run (Claude Code 2.1.332, 2026-11-30, slice 1):
   itself."). After `claude stop`, `claude --resume <sessionId> --bg "<prompt>"` with no other flags continued
   d3e50fc2 itself, with its saved settings. So `fix` stops a finished lane's lingering process, resumes with no
   flags, and stops any copy Claude still reports and refuses, without touching the ledger.
+- Verified live on 2.1.333: resume continues in place only once the stopped session's process is gone.
+  `claude stop` returns before that, and a resume in the gap started a copy (named after the prompt); the same
+  resume a few seconds later printed `note: woke session <id> with its saved options (--name, --settings,
+  --plugin-dir, --model).` and `backgrounded · <id> · lane-<id>`. So `fix` waits after the stop, at most 15
+  seconds, until the row has no `pid`, and after a copy it stops the copy and tries once more 5 seconds later.
 
 ## 1. Roles and invariant rules
 
@@ -330,7 +335,18 @@ named account folder.
 
 **A lane's question does not depend on a message** (built). `orch-lane.sh ask <id> "<question>"` writes the
 question to the task's `note:` field, which `status` prints as `<id>  asks: ...`, then does what a hand-in does
-about the lead. The lane's message is only the wake-up: whether a message crosses account folders is unchecked.
+about the lead. The lane's message is only the wake-up.
+
+**A lead on another account folder is woken by the script** (built; seen live on Claude Code 2.1.333,
+2026-11-30). A message does not cross account folders: a lane under one folder that sends to a lead under
+another gets "No agent named '<name>' is reachable". A one-off headless session started on the lead's folder
+does reach it. So `lead-stalled --from-lane <id> [<pr> <result>]` and `ask` compare the lead's recorded
+`config_dir` with the caller's (`${CLAUDE_CONFIG_DIR:-default}`). Same: the lane sends its own message.
+Different: the script runs `claude -p "<send this text to the session named <lead>>" --model haiku
+--permission-mode auto` under the lead's folder, with a 60-second limit and a text it builds itself
+(`lane <id>: PR #<n>, <result>`, or `lane <id> asks: see orch-lane.sh status`; never the lane's free words),
+and prints `relay: sent`. If the answer is not `sent`, the owner gets one notification and the lane reads
+`relay: failed`. Either `relay:` line tells the lane to send nothing; the exit is 0.
 `fix` clears the note.
 
 Not yet built: at the third non-limit failure the task goes `escalated` with a complete entry in `owner.md`.
@@ -475,12 +491,12 @@ numbered `KICKOFF-SESSION*` / `HANDOFF-*` files and `HANDBACKS.md` / `LIVE-WORKT
   `fallbackModel`; `claude agents --json --all` listing interactive and background sessions, with `pid` and
   `status` while alive. Not documented, and what the first real run must check: (1) hooks inside a `--settings`
   file (Phoebe's lanes ran exactly this way in real use, so it is evidenced, not documented); (2) whether a
-  hook's detached child survives `claude stop` of its session; (3) cross-session messages between different
-  account folders. Also unseen: `claude stop` then `claude --resume <id> --bg` continuing an interactive lead.
+  hook's detached child survives `claude stop` of its session. Checked live on 2.1.333:
+  cross-session messages do not cross account folders (section 3 has the relay). Also unseen: `claude stop` then `claude --resume <id> --bg` continuing an interactive lead.
 - A retired lead is told and refused, not stopped. If one keeps acting, the owner stops it: `claude stop <id>`.
-- A lane's message goes to the lead's recorded name. A lane on one account may list only a retired lead when its successor
-  runs on another account; whether a message crosses account folders at all is not yet checked. Its card is on
-  the pull request either way, but a `BLOCKED, no PR` question would be lost. Open: slice 4's live run decides.
+- A lane's message goes to the lead's recorded name, and does not cross account folders (verified live,
+  2.1.333). With the lead on another folder the script relays the wake-up there; if the relay fails the owner
+  is notified, and the card or the task's `note:` waits for the lead's next `status`.
 - `auto` mode lets a lane run commands without prompts inside its worktree; the deny rules keep merge and push to
   main out of its reach.
 

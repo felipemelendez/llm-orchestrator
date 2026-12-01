@@ -12,8 +12,9 @@
 #   orch-lane.sh ask <id> "<question>"        a lane's question: kept on its task, shown by status
 #   orch-lane.sh lead-stalled                 run by the plugin's StopFailure hook in every
 #                                             session: acts only for the recorded lead
-#   orch-lane.sh lead-stalled --from-lane <id>   run by a lane handing in: start a lead if
-#                                             none is running, and print the lead's name
+#   orch-lane.sh lead-stalled --from-lane <id> [<pr> <result>]   run by a lane handing in:
+#                                             start a lead if none is running, print its name,
+#                                             and wake it when it is on another account
 #
 # A project may add lane settings in .llm-orchestrator/lane-settings.json
 # (merged over templates/lane-settings.json) and name an account script in
@@ -531,12 +532,14 @@ lead_label() {
   printf 'session %s%s' "$(get "${LANES}/lead" session)" "${n:+ (name: ${n})}"
 }
 
+# lead_name: the name the lead has now (a session can be renamed); the recorded one if it is not listed.
+lead_name() {
+  local n; n="$(session_name "$(get "${LANES}/lead" session)" "$(get "${LANES}/lead" config_dir)")"
+  printf '%s' "${n:-$(get "${LANES}/lead" name)}"
+}
 # say_lead: the line a lane reads for where to send its message.
 say_lead() {
-  local s n; s="$(get "${LANES}/lead" session)"
-  # The name it has now (a session can be renamed); the recorded one if it is not listed.
-  n="$(session_name "${s}" "$(get "${LANES}/lead" config_dir)")"
-  [[ -n "${n}" ]] || n="$(get "${LANES}/lead" name)"
+  local s n; s="$(get "${LANES}/lead" session)"; n="$(lead_name)"
   if [[ -n "${n}" ]]; then printf 'lead: %s (session %s)\n' "${n}" "${s}"
   else printf 'lead: session %s has no recorded name; find its name in: claude agents --json --all\n' "${s}"; fi
 }
@@ -585,13 +588,33 @@ new_lead() {
   say_lead
 }
 
-# hand_to_lead <lane>: a lane is about to tell the lead something. With no
-# lead running, one is started; either way the lead's name is printed.
+# wake_lead <own-folder> <lane> <text> <what>: a message does not cross account
+# folders (seen on Claude Code 2.1.333), so for a lead on another one a one-off
+# session on the lead's folder sends the fixed text, and a `relay:` line tells
+# the lane not to. The text is the script's own: never the lane's free words.
+wake_lead() {
+  local cfg n out=""; cfg="$(get "${LANES}/lead" config_dir)"; n="$(lead_name)"
+  # `default` and ~/.claude are one folder.
+  local a="${cfg/#default/${HOME}/.claude}" b="${1/#default/${HOME}/.claude}"
+  [[ -n "${cfg}" && "${a%/}" != "${b%/}" ]] || return 0
+  [[ -z "${n}" ]] || out="$(unset ORCH_LANE; in_cfg "${cfg}" python3 -c 'import os, signal, subprocess, sys
+p = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+try: print(p.communicate(timeout=float(sys.argv[1]))[0].strip())
+except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL)' "${ORCH_LANE_WAKE_TIMEOUT:-60}" \
+    claude -p "Send one message with the SendMessage tool to the session named ${n} with exactly this text: '$3'. Then reply with the single word sent, or the exact error if the tool is missing or the send fails." --model haiku --permission-mode auto --no-session-persistence 2>/dev/null)"
+  if [[ "${out}" == "sent" ]]; then printf 'relay: sent; the lead is woken, do not SendMessage\n'; return 0; fi
+  notify "Lane $2 ($(get "$(task_file "$2")" title)) $4; its lead is on another account and could not be woken. Open the lead and it will pick it up."
+  printf 'relay: failed; the lead is on another account and the owner was notified instead, do not SendMessage\n'
+}
+
+# hand_to_lead <lane> <text> <what>: a lane is about to tell the lead something.
+# With no lead running, one is started; either way the lead's name is printed.
 hand_to_lead() {
-  local old cfg; old="$(get "${LANES}/lead" session)"; cfg="$(get "${LANES}/lead" config_dir)"
+  local old cfg mine="${CLAUDE_CONFIG_DIR:-default}"; old="$(get "${LANES}/lead" session)"; cfg="$(get "${LANES}/lead" config_dir)"
   [[ -n "${old}" ]] || return 0
-  if lead_alive "${old}" "${cfg}"; then say_lead; return 0; fi
-  new_lead "${old}" "${cfg}" "" "$(get "${LANES}/lead" tried)" "was no longer running when lane $1 reported"
+  if lead_alive "${old}" "${cfg}"; then say_lead
+  else new_lead "${old}" "${cfg}" "" "$(get "${LANES}/lead" tried)" "was no longer running when lane $1 reported"; fi
+  wake_lead "${mine}" "$@"
 }
 
 # ask <id> "<question>": a lane's question for the lead, kept on its task so
@@ -602,7 +625,7 @@ cmd_ask() {
   valid_id "${id}"; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
   set_fields "${f}" note "${q}"
-  hand_to_lead "${id}"
+  hand_to_lead "${id}" "lane ${id} asks: see orch-lane.sh status" "has a question"
 }
 
 # lead-stalled: `--from-lane <id>` from a lane about to hand in, or from the
@@ -615,8 +638,11 @@ cmd_lead_stalled() {
   [[ -n "${old}" ]] || exit 0
   case "${1:-}" in
     --from-lane)
-      [[ -n "${2:-}" ]] || die 'usage: orch-lane.sh lead-stalled --from-lane <id>' 2
-      hand_to_lead "$2"; exit 0 ;;
+      [[ -n "${2:-}" ]] || die 'usage: orch-lane.sh lead-stalled --from-lane <id> [<pr-number> READY|BLOCKED|GAVE-UP]' 2
+      valid_id "$2"
+      [[ $# -gt 2 ]] || { hand_to_lead "$2" "lane $2: handed in, see orch-lane.sh status" "handed in"; exit 0; }
+      [[ "$3" =~ ^[0-9]+$ && "${4:-}" =~ ^(READY|BLOCKED|GAVE-UP)$ ]] || die "the pull request number is digits and the result is READY, BLOCKED or GAVE-UP; got '$3 ${4:-}'" 2
+      hand_to_lead "$2" "lane $2: PR #$3, $4" "handed in pull request #$3"; exit 0 ;;
     --detached) sid="${2:-}"; err="${3:-}" ;;
     *) [[ -t 0 ]] || hook="$(cat)"
        sid="$(hook_field "${hook}" session_id)"
@@ -719,7 +745,7 @@ cmd_fix() {
   [[ -n "${id}" && -n "${what}" ]] || die 'usage: orch-lane.sh fix <id> "<what>"' 2
   valid_id "${id}"
   require_lead
-  local f sid wt json state short out cfg; f="$(task_file "${id}")"
+  local f sid wt json state short out cfg n=0 again=1; f="$(task_file "${id}")"
   [[ -f "${f}" ]] || die "no open task ${id}"
   sid="$(get "${f}" session)"; wt="$(get "${f}" worktree)"; cfg="$(get "${f}" config_dir)"
   [[ -n "${sid}" && -d "${wt}" ]] || die "task ${id} has no lane to continue; start it with: orch-lane.sh start ${id}"
@@ -733,20 +759,26 @@ cmd_fix() {
       # A finished lane's process lingers for about an hour; resuming it then
       # starts a copy. Stopping it first makes resume continue it. The session
       # keeps its saved settings; passing flags again would also start a copy.
-      in_cfg "${cfg}" claude stop "$(lane_field "${json}" "${sid}" id)" >/dev/null 2>&1 || true ;;
+      in_cfg "${cfg}" claude stop "$(lane_field "${json}" "${sid}" id)" >/dev/null 2>&1 || true
+      # The stop returns before the process is gone, and a resume in that gap
+      # starts a copy too (seen on 2.1.333): wait, at most 15 s, for the pid to leave the listing.
+      while [[ $n -lt 15 && "$(lane_field "$(in_cfg "${cfg}" agents_json 2>/dev/null)" "${sid}" pid 2>/dev/null)" =~ ^[0-9]+$ ]]; do
+        sleep 1; n=$((n+1))
+      done ;;
   esac
   # A leading space keeps words such as "- item" from being read as an option.
   case "${what}" in -*) what=" ${what}" ;; esac
-  out="$(cd "${wt}" && in_cfg "${cfg}" claude --resume "${sid}" --bg "${what}" 2>&1)"
-  short="$(printf '%s\n' "${out}" | bg_id)"
-  [[ -n "${short}" ]] || die "could not resume lane-${id}; claude said: ${out}"
-  case "${sid}" in
-    "${short}"*) ;;
-    *) if in_cfg "${cfg}" claude stop "${short}" >/dev/null 2>&1; then
-         die "lane-${id} did not resume in place (Claude started copy ${short}, now stopped); claude said: ${out}"
-       fi
-       die "lane-${id} did not resume in place, and copy ${short} is still running; stop it with: claude stop ${short}" ;;
-  esac
+  while :; do
+    out="$(cd "${wt}" && in_cfg "${cfg}" claude --resume "${sid}" --bg "${what}" 2>&1)"
+    short="$(printf '%s\n' "${out}" | bg_id)"
+    [[ -n "${short}" ]] || die "could not resume lane-${id}; claude said: ${out}"
+    case "${sid}" in "${short}"*) break ;; esac
+    in_cfg "${cfg}" claude stop "${short}" >/dev/null 2>&1 \
+      || die "lane-${id} did not resume in place, and copy ${short} is still running; stop it with: claude stop ${short}"
+    # One more try, later: the stopped session may still have been letting go.
+    [[ ${again} -eq 1 ]] || die "lane-${id} did not resume in place (Claude started copy ${short}, now stopped); claude said: ${out}"
+    again=0; sleep "${ORCH_LANE_RETRY_WAIT:-5}"
+  done
   set_fields "${f}" status running note ""
   printf 'resumed lane-%s (session %s)\n' "${id}" "${sid}"
 }

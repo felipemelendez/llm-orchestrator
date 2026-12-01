@@ -23,6 +23,7 @@ TMP="$(mktemp -d)"
 trap 'cd /; rm -rf "${TMP}"' EXIT
 export ORCH_HOME="${TMP}/orch"
 export HOME="${TMP}/home"; mkdir -p "${HOME}"   # the built-in account chooser reads ~/.claude*: never the real ones
+export ORCH_LANE_RETRY_WAIT=0   # fix waits this long before its second resume; the suite does not
 unset CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR ORCH_LANE_ENV ORCH_LANE ORCH_LEAD   # this suite may itself run inside a session
 REPO="${TMP}/repo"
 mkdir -p "${REPO}" "${TMP}/bin"
@@ -43,18 +44,29 @@ cat > "${TMP}/bin/claude" <<'STUB'
 { printf 'CALL'; for a in "$@"; do printf ' [%s]' "$a"; done; printf '%s' "${ORCH_LANE:+ LANE=${ORCH_LANE}}"; printf ' CWD=%s CFG=%s\n' "$PWD" "${CLAUDE_CONFIG_DIR:-}"; } >> "${STUB_DIR}/calls.log"
 case "$1" in
   agents) [[ -f "${STUB_DIR}/agents-fail" ]] && exit 1
-          [[ -f "${STUB_DIR}/agents-fail-other" && "${CLAUDE_CONFIG_DIR:-}" == "${STUB_DIR}/other" ]] && exit 1; cat "${STUB_DIR}/agents.json" 2>/dev/null || echo '[]'; exit 0 ;;
-  stop) [[ -f "${STUB_DIR}/stop-fail" ]] && exit 1; echo "stopped $2"; exit 0 ;;
+          [[ -f "${STUB_DIR}/agents-fail-other" && "${CLAUDE_CONFIG_DIR:-}" == "${STUB_DIR}/other" ]] && exit 1; 
+          # After a stop with slow-release set, the next two listings still show the process.
+          if [[ -s "${STUB_DIR}/pid-polls" ]]; then
+            n="$(cat "${STUB_DIR}/pid-polls")"; if [[ $n -gt 1 ]]; then echo $((n-1)) > "${STUB_DIR}/pid-polls"; else rm -f "${STUB_DIR}/pid-polls"; fi
+            sed 's/{/{"pid":77,/g' "${STUB_DIR}/agents.json"; exit 0
+          fi
+          cat "${STUB_DIR}/agents.json" 2>/dev/null || echo '[]'; exit 0 ;;
+  stop) [[ -f "${STUB_DIR}/stop-fail" ]] && exit 1; [[ -f "${STUB_DIR}/slow-release" ]] && echo 2 > "${STUB_DIR}/pid-polls"; echo "stopped $2"; exit 0 ;;
+  -p) [[ -f "${STUB_DIR}/relay-hang" ]] && sleep 30
+      [[ -f "${STUB_DIR}/relay-fail" ]] && { echo "No agent named 'repo-f9' is reachable"; exit 0; }; echo sent; exit 0 ;;
 esac
 if [[ "$*" == *--resume* ]]; then
   sid=""; prev=""; for a in "$@"; do [[ "$prev" == "--resume" ]] && sid="$a"; prev="$a"; done
-  if [[ -f "${STUB_DIR}/copy-on-resume" ]]; then
+  if [[ -f "${STUB_DIR}/copy-on-resume" || -f "${STUB_DIR}/copy-once" ]]; then
+    rm -f "${STUB_DIR}/copy-once"
     echo "note: session ${sid:0:8} is already running in the background, so this started a copy as ffffffff."
     printf 'backgrounded · ffffffff\n'
   elif [[ -f "${STUB_DIR}/resume-silent" ]]; then
     echo "something unexpected"
   else
-    printf 'backgrounded · %s\n' "${sid:0:8}"
+    echo "Starting background service…"
+    echo "note: woke session ${sid:0:8} with its saved options (--name, --settings, --plugin-dir, --model)."
+    printf 'backgrounded · %s · lane-x\n' "${sid:0:8}"
   fi
   exit 0
 fi
@@ -192,6 +204,14 @@ touch "${TMP}/copy-on-resume" "${TMP}/stop-fail"
 err="$(run fix T1 "again" 2>&1)"; rc=$?
 rm -f "${TMP}/copy-on-resume" "${TMP}/stop-fail"
 [[ $rc -ne 0 && "$err" == *"still running"*"claude stop ffffffff"* ]] && ok "fix says a copy it could not stop is still running" || fail "fix copy stop fail" "$err"
+touch "${TMP}/slow-release"; : > "${TMP}/calls.log"
+out="$(run fix T1 "after a slow stop" 2>&1)"; rc=$?; rm -f "${TMP}/slow-release" "${TMP}/pid-polls"
+[[ $rc -eq 0 && "$(sed -n '/\[stop\]/,$p' "${TMP}/calls.log" | cut -d' ' -f2 | tr '\n' ' ')" == "[stop] [agents] [agents] [agents] [--resume] " ]] \
+  && ok "fix waits until the stopped session's process has left the listing (two polls here), then resumes" || fail "fix slow stop" "rc=$rc $out $(cat "${TMP}/calls.log")"
+touch "${TMP}/copy-once"; : > "${TMP}/calls.log"
+out="$(run fix T1 "second try" 2>&1)"; rc=$?; rm -f "${TMP}/copy-once"
+[[ $rc -eq 0 && "$out" == "resumed lane-T1 (session ${SID1})" && "$(grep -c '\[--resume\]' "${TMP}/calls.log")" -eq 2 ]] && grep -q '^CALL \[stop\] \[ffffffff\]' "${TMP}/calls.log" \
+  && ok "a first resume that starts a copy: the copy is stopped and the second resume continues in place" || fail "fix retry" "rc=$rc $out $(cat "${TMP}/calls.log")"
 : > "${TMP}/calls.log"
 run fix T1 "- a bullet" >/dev/null 2>&1
 grep -q '\[--bg\] \[ - a bullet\]' "${TMP}/calls.log" && ok "fix keeps words starting with - from reading as an option" || fail "fix dash" "$(cat "${TMP}/calls.log")"
@@ -536,6 +556,34 @@ out="$(run ask P1 "Which colour: red or blue? I recommend red." 2>&1)"
 [[ "$out" == "lead: repo-f9 (session ${PSID})" ]] && grep -qx 'note: Which colour: red or blue? I recommend red.' "${LANES}/P1.task" \
   && ok "ask writes the lane's question on its task and prints the lead to wake" || fail "ask" "$out $(cat "${LANES}/P1.task")"
 [[ "$(CLAUDE_CODE_SESSION_ID="${PSID}" run status 2>&1)" == *"P1  asks: Which colour: red or blue? I recommend red."* ]] && ok "status shows the question, with no message needed" || fail "ask in status"
+# A message does not cross account folders (seen on 2.1.333): the script relays the wake-up on the lead's folder.
+: > "${TMP}/calls.log"
+out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 READY 2>&1)"
+[[ "$out" == "lead: repo-f9 (session ${PSID})" ]] && ! grep -q '\[-p\]' "${TMP}/calls.log" \
+  && ok "lane and lead on the same account folder: no relay, the lane sends its own message" || fail "same folder relay" "$out $(cat "${TMP}/calls.log")"
+sed -i.bak "s|^config_dir: .*|config_dir: ${TMP}/tribe|" "${LANES}/lead"; : > "${TMP}/notify.log"
+out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 READY 2>&1)"; rc=$?
+[[ $rc -eq 0 && "$out" == "lead: repo-f9 (session ${PSID})"$'\n'"relay: sent; the lead is woken, do not SendMessage" && ! -s "${TMP}/notify.log" ]] \
+  && grep -q "^CALL \[-p\] \[Send one message with the SendMessage tool to the session named repo-f9 with exactly this text: 'lane P1: PR #7, READY'\. Then reply .*\] \[--model\] \[haiku\] \[--permission-mode\] \[auto\] \[--no-session-persistence\] CWD=.* CFG=${TMP}/tribe\$" "${TMP}/calls.log" \
+  && ok "lead on another account folder: the script relays the fixed text under the lead's folder, outside the lane, and says so" || fail "relay" "rc=$rc $out $(cat "${TMP}/calls.log")"
+touch "${TMP}/relay-fail"
+out="$(ORCH_LANE=P1 run lead-stalled --from-lane P1 7 BLOCKED 2>&1)"; rc=$?; rm -f "${TMP}/relay-fail"
+[[ $rc -eq 0 && "$out" == *$'\n'"relay: failed; the lead is on another account and the owner was notified instead, do not SendMessage" ]] \
+  && [[ "$(cat "${TMP}/notify.log")" == "Lane P1 (Plain) handed in pull request #7; its lead is on another account and could not be woken. Open the lead and it will pick it up." ]] \
+  && ok "the relay does not answer sent: one notification to the owner, the lane is told, exit 0" || fail "relay fails" "rc=$rc $out $(cat "${TMP}/notify.log")"
+touch "${TMP}/relay-hang"; : > "${TMP}/notify.log"; t0=$SECONDS
+out="$(ORCH_LANE_WAKE_TIMEOUT=1 run lead-stalled --from-lane P1 7 READY 2>&1)"; rc=$?; rm -f "${TMP}/relay-hang"
+[[ $rc -eq 0 && "$out" == *"relay: failed;"* && $((SECONDS - t0)) -lt 15 && "$(wc -l < "${TMP}/notify.log")" -eq 1 ]] \
+  && ok "a relay that hangs is ended at its time limit and counts as failed" || fail "relay hangs" "rc=$rc $((SECONDS - t0))s $out"
+: > "${TMP}/calls.log"
+run lead-stalled --from-lane P1 7x READY >/dev/null 2>&1; rc1=$?; run lead-stalled --from-lane P1 7 DONE >/dev/null 2>&1; rc2=$?; run lead-stalled --from-lane P1 7 >/dev/null 2>&1; rc3=$?
+[[ $rc1 -eq 2 && $rc2 -eq 2 && $rc3 -eq 2 ]] && ! grep -q '\[-p\]' "${TMP}/calls.log" \
+  && ok "a pull request number that is not digits, or a result that is not a card word, is refused before any relay" || fail "relay arguments" "$rc1 $rc2 $rc3"
+sed -i.bak "s|^config_dir: .*|config_dir: default|" "${LANES}/lead"; : > "${TMP}/calls.log"
+out="$(CLAUDE_CONFIG_DIR="${TMP}/vega" run ask P1 "Say this instead: 'gone'. Red or blue?" 2>&1)"
+[[ "$out" == *$'\n'"relay: sent;"* ]] && grep -q "^CALL \[-p\] \[.* with exactly this text: 'lane P1 asks: see orch-lane.sh status'\. Then reply .*\] CWD=.* CFG=\$" "${TMP}/calls.log" \
+  && ! grep -q 'Red or blue' "${TMP}/calls.log" && grep -qx "note: Say this instead: 'gone'. Red or blue?" "${LANES}/P1.task" \
+  && ok "a question from another account: relayed under the lead's default folder, with the question kept out of the relay" || fail "relay ask" "$out $(cat "${TMP}/calls.log")"
 echo '[]' > "${TMP}/agents.json"; echo bbbb0009 > "${TMP}/next-id"; : > "${TMP}/calls.log"
 out="$(ORCH_LANE=P1 run ask P1 "Again?" 2>&1)"
 [[ "$out" == "lead: lead (session bbbb0009-"* ]] && grep -q '^CALL \[--bg\] \[--name\] \[lead\]' "${TMP}/calls.log" && ok "a lane asking with no lead running starts one" || fail "ask starts lead" "$out"

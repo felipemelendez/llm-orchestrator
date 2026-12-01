@@ -3,8 +3,9 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning: [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.23.1] - 2026-11-30 — repairs from the first live run of lanes
 
+- **Lanes: a lead on another account is woken.** Messages do not cross account folders (seen on Claude Code 2.1.333), so at hand-in or `ask` the script relays a fixed wake-up through a one-off session on the lead's folder, and notifies the owner if that fails. `fix` waits for a stopped lane's process to go before resuming, and retries once after a copy, so a finished lane continues in place. The landing short path uses `gh pr merge --auto` only where the base branch has required checks (elsewhere it merges at once, checks pending) and otherwise waits with `gh pr checks <n> --watch`.
 - **Removed: `skills/cadence/scripts/cadence-ruling.sh`.** The old rule-change
   command had its last run on 2026-11-30, when the rule seal was removed from
   the four projects that had it. Rules change when the person says so in chat.
